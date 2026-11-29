@@ -38,6 +38,7 @@ import {
   AlertTriangle,
   Trash2,
   Wallet,
+  ArrowRightLeft,
 } from "lucide-react";
 
 interface UserRow {
@@ -207,6 +208,12 @@ export default function AdminUsersPage() {
   // Wallet modal (superadmin only: wallets are money)
   const isSuperAdmin = useAuthStore((s) => !!s.adminProfile?.isSuperAdmin);
   const [walletUser, setWalletUser] = useState<UserRow | null>(null);
+  // Moving an account to another hostel: the user being moved, the hostel
+  // picked for them, and what the backend said if it refused.
+  const [moveUser, setMoveUser] = useState<UserRow | null>(null);
+  const [moveTo, setMoveTo] = useState("");
+  const [moving, setMoving] = useState(false);
+  const [moveError, setMoveError] = useState("");
 
   // Filters beyond search + hostel: controller (superadmin; others can't
   // list controllers) narrows the hostels, and a status chip narrows users.
@@ -292,6 +299,32 @@ export default function AdminUsersPage() {
       // show empty
     } finally {
       setHistoryLoading(false);
+    }
+  };
+
+  // Move an account to another hostel (POST /api/admin/users/move-hostel).
+  // The customer can do this themselves only once and before their first
+  // purchase; this is the correction for everyone else.
+  const moveHostel = async () => {
+    if (!moveUser || !moveTo) return;
+    setMoving(true);
+    setMoveError("");
+    try {
+      const res = await adminFetch("/api/admin/users/move-hostel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: moveUser.id, hostel: moveTo }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not move the account");
+      setUsers((prev) => prev.map((u) => (u.id === moveUser.id ? { ...u, hostelId: data.hostel } : u)));
+      setFeedback({ id: moveUser.id, type: "success", text: `Moved to ${data.hostel}` });
+      setTimeout(() => setFeedback(null), 3000);
+      setMoveUser(null);
+    } catch (err: any) {
+      setMoveError(err.message || "Could not move the account");
+    } finally {
+      setMoving(false);
     }
   };
 
@@ -749,6 +782,19 @@ export default function AdminUsersPage() {
                                   History
                                 </button>
           
+                                {/* Move to another hostel */}
+                                <button
+                                  onClick={() => {
+                                    setMoveUser(user);
+                                    setMoveTo("");
+                                    setMoveError("");
+                                  }}
+                                  className='glass-button px-3 text-slate-700 hover:text-blue-600'
+                                  title='Move this account to another hostel'>
+                                  <ArrowRightLeft className='w-3.5 h-3.5' />
+                                  Move
+                                </button>
+
                                 {isSuperAdmin && (
                                   <button
                                     onClick={() => setWalletUser(user)}
@@ -1065,6 +1111,55 @@ export default function AdminUsersPage() {
               placeholder={deleteModal.email}
               className={`${GLASS_INPUT} font-mono focus:border-rose-400 focus:ring-rose-100`}
             />
+          </div>
+        </Modal>
+      )}
+
+      {/* ── Move to another hostel ──────────────────────────────────────── */}
+      {moveUser && (
+        <Modal
+          open
+          size='sm'
+          onClose={() => setMoveUser(null)}
+          dismissible={!moving}
+          title='Move to another hostel'
+          footer={
+            <>
+              <button onClick={() => setMoveUser(null)} disabled={moving} className='glass-button'>
+                Cancel
+              </button>
+              <button onClick={moveHostel} disabled={moving || !moveTo} className='glass-primary'>
+                {moving ? "Moving…" : "Move account"}
+              </button>
+            </>
+          }>
+          <div className='space-y-3 text-sm text-slate-600'>
+            <p className='font-semibold text-slate-800 break-words'>{moveUser.displayName || moveUser.email}</p>
+            <p>
+              Now at{" "}
+              <span className='font-semibold text-slate-800'>
+                {moveUser.hostelId && moveUser.hostelId !== "Unknown" ? moveUser.hostelId : "no hostel"}
+              </span>
+              .
+            </p>
+            <label className='block'>
+              <span className='mb-1 block font-semibold text-slate-800'>Move to</span>
+              <select value={moveTo} onChange={(e) => setMoveTo(e.target.value)} className={GLASS_INPUT}>
+                <option value=''>Choose a hostel</option>
+                {hostels
+                  .filter((h) => h.name !== moveUser.hostelId)
+                  .map((h) => (
+                    <option key={h.id} value={h.name}>
+                      {h.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <p>
+              From now on they buy plans at the new hostel. What they already bought stays where it was bought, and
+              their wallet is not touched.
+            </p>
+            {moveError && <p className='rounded-xl bg-rose-50 px-3 py-2 text-rose-700 break-words'>{moveError}</p>}
           </div>
         </Modal>
       )}

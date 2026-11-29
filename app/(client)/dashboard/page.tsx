@@ -21,6 +21,7 @@ import { EmptyState, ErrorState, ListSkeleton, Skeleton } from "@/components/ui/
 import { cx } from "@/components/ui/cx";
 import WalletSection from "@/components/wallet/WalletSection";
 import WelcomeCodeSection from "@/components/giveaway/WelcomeCode";
+import ChangeHostel from "@/components/client/ChangeHostel";
 
 /**
  * /dashboard — the customer's Account (iOS Settings style).
@@ -72,6 +73,9 @@ interface UserProfile {
   emailVerified: boolean;
   /** False when we have no phone number (needed for the wallet's own account). */
   hasPhone?: boolean;
+  /** The backend's word on whether this account may still move hostel:
+   * once, and only before its first purchase. */
+  hostelChangeAvailable?: boolean;
 }
 
 interface TVSubscription {
@@ -426,6 +430,10 @@ export default function DashboardPage() {
           title={profile?.hostelId || "—"}
           subtitle="Buy more plans"
         />
+        {/* Shown only while the backend says the one change is still open. */}
+        {profile?.hostelChangeAvailable && profile.hostelId && profile.hostelId !== "Unknown" && (
+          <ChangeHostel userId={profile.id} currentHostel={profile.hostelId} onChanged={() => fetchUserData(profile.id)} />
+        )}
       </GroupedList>
 
       {/* ── Welcome code (renders nothing unless they claimed one) ──────── */}

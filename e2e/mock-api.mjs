@@ -287,6 +287,14 @@ const WELCOME_NOT_FOUND = () =>
     "GIVEAWAY_NOT_FOUND",
   );
 
+/**
+ * May this account still move hostel? The backend's rule: once, and only
+ * before its first purchase. (An account with no hostel yet can always set one.)
+ */
+function hostelChangeOpen(customer) {
+  return !customer.hostelId || (!customer.hostelChanged && (customer.purchases ?? []).length === 0);
+}
+
 function profileOf(customer) {
   return {
     id: customer.uid,
@@ -297,7 +305,7 @@ function profileOf(customer) {
     collageSlug: customer.collageSlug || null,
     emailVerified: customer.emailVerified,
     hasPhone: Boolean(customer.phone),
-    hostelChangeAvailable: !customer.hostelId,
+    hostelChangeAvailable: hostelChangeOpen(customer),
     createdAt: "2026-09-01T08:00:00Z",
     updatedAt: "2026-11-01T08:00:00Z",
   };
@@ -703,13 +711,24 @@ const routes = {
     const customer = signedInCustomer(req, session);
     if (!customer || customer.uid !== body.userId) return apiError(403, "Token does not match user ID.");
     if (!body.hostelId) return apiError(400, "hostelId is required");
-    if (customer.hostelId && customer.hostelId !== body.hostelId) {
-      return apiError(409, `Your account belongs to ${customer.hostelId}.`, "HOSTEL_LOCKED");
+    if (customer.hostelId === body.hostelId) return answer(200, { success: true, hostelId: body.hostelId });
+    if (!hostelChangeOpen(customer)) {
+      const why = customer.hostelChanged ? "you've already changed your hostel once" : "you've already bought a plan there";
+      return apiError(
+        403,
+        `Your account belongs to ${customer.hostelId}, and ${why}, so it can't move. Lodge support can help if it's wrong.`,
+        "HOSTEL_LOCKED",
+      );
     }
+    const target = directoryOf(session).hostels.find((h) => h.name === body.hostelId);
+    const collage = directoryOf(session).collages.find((c) => c.id === target?.collageId);
     session.profilePatches[customer.uid] = {
       ...(session.profilePatches[customer.uid] ?? {}),
       hostelId: body.hostelId,
       hostelSlug: slugOf(body.hostelId),
+      collageSlug: collage?.slug ?? null,
+      // Setting a first hostel uses nothing up; moving from one does.
+      ...(customer.hostelId ? { hostelChanged: true } : {}),
     };
     return answer(200, { success: true, hostelId: body.hostelId });
   },

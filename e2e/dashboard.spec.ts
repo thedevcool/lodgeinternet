@@ -129,3 +129,36 @@ test("a visitor who isn't signed in is sent to sign in", async ({ page }) => {
   await expect(page).toHaveURL("/login");
   await expect(page.getByRole("heading", { level: 1, name: "Welcome back" })).toBeVisible();
 });
+
+test("a customer who has bought nothing changes their hostel once from the Account page, and the choice is then gone", async ({ page, api }) => {
+  await api.signIn("tunde");
+  await page.goto("/dashboard");
+
+  // ── Tunde signed up under Palm Court and has bought nothing ────────────
+  await page.getByRole("button", { name: /Change hostel/ }).click();
+  const sheet = page.getByRole("dialog", { name: "Change your hostel" });
+  await expect(sheet.getByText("You can change your hostel once, and only before you buy your first plan.", { exact: false })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Choose a hostel" })).toBeDisabled();
+  await checkPage(page);
+
+  await sheet.getByRole("button", { name: /Unity Lodge/ }).click();
+  await sheet.getByRole("button", { name: "Move to Unity Lodge" }).click();
+
+  // ── Moved: the page shows the new hostel and offers no second change ───
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole("link", { name: /Unity Lodge/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Change hostel/ })).toHaveCount(0);
+  const moves = (await api.state()).log.filter((entry) => entry.path === "/api/auth/profile");
+  expect(moves.map((entry) => entry.body)).toEqual([{ userId: "cus_tunde", hostelId: "Unity Lodge" }]);
+  await checkPage(page);
+});
+
+test("a customer who has bought a plan is offered no change of hostel", async ({ page, api }) => {
+  await api.signIn("amaka");
+  await page.goto("/dashboard");
+
+  await expect(page.getByRole("heading", { level: 1, name: "Account" })).toBeVisible();
+  await expect(page.getByText("Recent purchases")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Change hostel/ })).toHaveCount(0);
+});
+
