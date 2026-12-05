@@ -11,7 +11,7 @@
  * fix lands on every page at once.
  */
 
-import { useEffect } from "react";
+import { useEffect, useId } from "react";
 import { X } from "lucide-react";
 
 // ─── KPI tile ────────────────────────────────────────────────────────────────
@@ -81,7 +81,7 @@ export const GLASS_INPUT = "glass-input";
 export const GLASS_INPUT_ICON = "absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400";
 
 /**
- * A 40×40 round icon button — the smallest a thumb hits reliably. `label` is
+ * A 44×44 round icon button, the smallest tap target allowed (standard F5). `label` is
  * required because an icon alone tells a screen reader nothing.
  */
 export function IconButton({
@@ -148,7 +148,7 @@ export function SegToggle<T extends string>({
             type="button"
             aria-pressed={value === opt.value}
             onClick={() => onChange(opt.value)}
-            className={`min-h-[36px] rounded-full px-4 py-1.5 text-sm font-semibold transition ${
+            className={`min-h-[44px] rounded-full px-4 py-1.5 text-sm font-semibold transition ${
               value === opt.value ? activeClass : "text-slate-600 hover:bg-white"
             }`}
           >
@@ -183,7 +183,7 @@ export function TabBar<T extends string>({
                 type="button"
                 aria-pressed={active}
                 onClick={() => onChange(tab.value)}
-                className={`inline-flex min-h-[40px] items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition sm:px-5 ${
+                className={`inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition sm:px-5 ${
                   active ? "bg-slate-900 text-white shadow-sm" : "text-slate-600 hover:bg-white"
                 }`}
               >
@@ -462,22 +462,25 @@ export function MobileCard({
       </div>
       {badges && <div className="mt-2 flex flex-wrap gap-1.5 text-xs">{badges}</div>}
       {lines && lines.length > 0 && (
-        <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+        // Each label/value pair is its own <dl>: a bare line can't sit inside a
+        // <dl>, and screen readers announce a broken list badly (found by the
+        // phone checks on the Operators page, 2026-12-05).
+        <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
           {lines.map((line, i) =>
             line && typeof line === "object" && "label" in (line as object) ? (
-              <div key={i} className="min-w-0">
+              <dl key={i} className="min-w-0">
                 <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-slate-400">
                   {(line as { label: string }).label}
                 </dt>
                 <dd className="break-words text-slate-700">{(line as { value: React.ReactNode }).value}</dd>
-              </div>
+              </dl>
             ) : (
               <div key={i} className="col-span-2 min-w-0 break-words text-slate-600">
                 {line as React.ReactNode}
               </div>
             ),
           )}
-        </dl>
+        </div>
       )}
       {actions && <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200/60 pt-3">{actions}</div>}
     </div>
@@ -520,6 +523,10 @@ export function Modal({
   /** False while something is in flight that must not be abandoned. */
   dismissible?: boolean;
 }) {
+  // The title names the dialog, so a screen reader says what opened, not just
+  // "dialog" (found on the Operators pages, 2026-12-05).
+  const titleId = useId();
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && dismissible && onClose();
@@ -542,13 +549,16 @@ export function Modal({
       <div
         role="dialog"
         aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
         onClick={(e) => e.stopPropagation()}
         className={`glass-drawer w-full max-h-[90dvh] !overflow-hidden rounded-b-none sm:rounded-[32px] ${MODAL_WIDTH[size]}`}
       >
         {(title || dismissible) && (
           <div className="flex items-start gap-3 border-b border-white/80 px-5 py-4 sm:px-6">
             {icon && <div className="mt-0.5 shrink-0">{icon}</div>}
-            <div className="min-w-0 flex-1 text-lg font-semibold text-slate-900">{title}</div>
+            <div id={titleId} className="min-w-0 flex-1 text-lg font-semibold text-slate-900">
+              {title}
+            </div>
             {dismissible && (
               <IconButton label="Close" onClick={onClose} className="-my-1 -mr-1">
                 <X size={18} />

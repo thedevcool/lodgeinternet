@@ -19,6 +19,7 @@ import {
   Database,
   Gift,
   Grid2X2,
+  HardHat,
   KeyRound,
   Mail,
   MessageCircle,
@@ -57,6 +58,9 @@ export const ADMIN_NAV: AdminNavItem[] = [
     description: "Pools, pricing, voucher stock and Omada sync." },
   { label: "Controllers", href: "/admin/controllers", icon: Server, module: "controllers", superAdminOnly: true,
     description: "Omada controllers, member hostels and pool metadata." },
+  // Badge: unread operator reports plus controllers down (admin_analytics.py).
+  { label: "Operators", href: "/admin/operators", icon: HardHat, module: "operators", superAdminOnly: true,
+    description: "People on the ground: invites, hostels, outages and their reports." },
   { label: "Welcome codes", href: "/admin/giveaways", icon: Gift, module: "controllers", superAdminOnly: true,
     description: "Free codes for new hostels: switches, dates and posters." },
   { label: "Transactions", href: "/admin/transactions", icon: BarChart3, module: "transactions",

@@ -80,7 +80,9 @@
   .glass-blue { background: rgba(229,239,255,.8); color: #2056c7; } .glass-green { background: rgba(224,250,238,.8); color: #087443; }
   .glass-orange { background: rgba(255,246,213,.9); color: #b45309; } .glass-slate { background: rgba(232,237,244,.9); color: #475569; }
   .glass-violet, .glass-purple { background: rgba(243,234,255,.85); color: #7135c4; } .glass-red { background: rgba(255,232,232,.9); color: #b42318; }
-  .glass-icon { @apply inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/90 text-slate-700 shadow-[0_6px_18px_rgba(15,23,42,.08)] backdrop-blur-xl transition hover:-translate-y-0.5 hover:bg-white; background: rgba(255,255,255,.65); }
+  /* Admin buttons are 44 px to tap (standard F5); they were 40, which the
+     phone checks caught on the Operators pages (2026-12-05). */
+  .glass-icon { @apply inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/90 text-slate-700 shadow-[0_6px_18px_rgba(15,23,42,.08)] backdrop-blur-xl transition hover:-translate-y-0.5 hover:bg-white; background: rgba(255,255,255,.65); }
   .admin-global-menu { @apply fixed bottom-5 left-5 z-30 inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/90 bg-white/75 text-slate-700 shadow-[0_10px_28px_rgba(15,23,42,.14)] backdrop-blur-2xl transition hover:-translate-y-0.5 hover:bg-white; }
 
   /* ── Admin frame ───────────────────────────────────────────────────────
@@ -114,10 +116,10 @@
   }
   .drawer-footer { @apply mt-4 flex items-center justify-between gap-3 border-t border-white/80 pt-4; }
   .drawer-signout { @apply inline-flex shrink-0 items-center gap-2 rounded-full border border-white/90 px-3 py-2 text-sm font-medium text-slate-700 shadow-[0_6px_18px_rgba(15,23,42,.07)] backdrop-blur-xl transition hover:-translate-y-0.5 hover:bg-white hover:text-red-600; background: rgba(255,255,255,.65); }
-  .glass-button { @apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-full border border-white/90 px-4 py-2 text-sm font-medium shadow-[0_6px_18px_rgba(15,23,42,.07)] backdrop-blur-xl transition hover:-translate-y-0.5 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0; background: rgba(255,255,255,.65); }
+  .glass-button { @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-white/90 px-4 py-2 text-sm font-medium shadow-[0_6px_18px_rgba(15,23,42,.07)] backdrop-blur-xl transition hover:-translate-y-0.5 hover:bg-white disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0; background: rgba(255,255,255,.65); }
   /* The page's main action, and a destructive one. Same shape as glass-button. */
-  .glass-primary { @apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-full bg-gradient-to-r from-blue-500 to-purple-500 px-5 py-2 text-sm font-semibold text-white shadow-[0_8px_22px_rgba(79,70,229,.25)] transition hover:-translate-y-0.5 hover:shadow-[0_12px_28px_rgba(79,70,229,.32)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0; }
-  .glass-danger { @apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-full bg-rose-600 px-5 py-2 text-sm font-semibold text-white shadow-[0_8px_22px_rgba(225,29,72,.22)] transition hover:-translate-y-0.5 hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0; }
+  .glass-primary { @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-gradient-to-r from-blue-500 to-purple-500 px-5 py-2 text-sm font-semibold text-white shadow-[0_8px_22px_rgba(79,70,229,.25)] transition hover:-translate-y-0.5 hover:shadow-[0_12px_28px_rgba(79,70,229,.32)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0; }
+  .glass-danger { @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-rose-600 px-5 py-2 text-sm font-semibold text-white shadow-[0_8px_22px_rgba(225,29,72,.22)] transition hover:-translate-y-0.5 hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0; }
   /* Glass form field. min-h keeps it a comfortable tap target. */
   .glass-input { @apply min-h-[44px] w-full rounded-2xl border border-white/80 bg-white/70 px-4 py-2.5 text-sm text-slate-700 backdrop-blur-xl placeholder:text-slate-400 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:opacity-60; }
   /* A row shown as a card on a phone (see ResponsiveTable / MobileCard). */

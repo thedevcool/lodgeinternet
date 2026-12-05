@@ -11,12 +11,17 @@
  * e2e/mock-api.mjs; the `Scenario` type below mirrors them.
  */
 import type { APIRequestContext, BrowserContext } from "@playwright/test";
+import { ADMIN_COOKIE_KEY, ADMIN_EXPIRES_KEY, ADMIN_PROFILE_KEY } from "../../lib/adminSession";
+import admins from "../fixtures/admins.json";
 import customers from "../fixtures/customers.json";
+import operations from "../fixtures/operations.json";
 
 export const API = "http://localhost:4010";
 
 export type CustomerKey = keyof typeof customers.customers;
 export type AdminKey = "ifeoma" | "segun";
+/** Operators in e2e/fixtures/operations.json, by username. */
+export type OperatorKey = "tunde" | "aisha";
 
 /** One route to break: an error status, or the connection cut. `times` left out = every time. */
 export type BrokenRoute = { route: string; status?: number; drop?: boolean; times?: number };
@@ -34,6 +39,10 @@ export type Scenario = {
   tv?: "none" | "returning";
   /** Welcome codes at Palm Court (poster link: WELCOME_POSTER in support/data.ts). */
   giveaway?: "none" | "open" | "ended" | "out-of-codes" | "everyone";
+  /** Operations: "up" | "one-down" (Unity, 12 minutes ago) | "unchecked". */
+  controllers?: "up" | "one-down" | "unchecked";
+  /** Operations' network actions: "off" (every switch off) | "on" (all four on for Unity). */
+  network?: "off" | "on";
   maintenance?: boolean;
   fail?: BrokenRoute[];
   /** Routes ("GET /api/hostels") whose answer waits for `release()`. */
@@ -99,6 +108,43 @@ export class StandIn {
   async signInAdmin(who: AdminKey): Promise<void> {
     await this.context.addCookies([
       { name: "lodge_admin", value: who, domain: "localhost", path: "/", httpOnly: true, sameSite: "Lax" },
+    ]);
+  }
+
+  /**
+   * Sign an admin into the admin console (/admin/...). Beyond the cookie, the
+   * console keeps who is signed in and until when in the browser's storage
+   * (store/authStore.ts), as its own sign-in page would leave them.
+   */
+  async signInAdminConsole(who: AdminKey): Promise<void> {
+    await this.signInAdmin(who);
+    const admin = admins.admins[who];
+    const profile = {
+      username: admin.username,
+      role: admin.isSuperAdmin ? "super-admin" : "admin",
+      modulePermissions: admin.modulePermissions,
+      hostels: admin.hostels,
+      isSuperAdmin: admin.isSuperAdmin,
+    };
+    await this.context.addInitScript(
+      ([keys, saved]) => {
+        // Init scripts run in every frame. The accessibility scan's sandboxed frame
+        // has no origin, and reading localStorage there throws a page error.
+        if (window.location.origin === "null") return;
+        window.localStorage.setItem(keys.flag, "true");
+        window.localStorage.setItem(keys.profile, JSON.stringify(saved));
+        window.localStorage.setItem(keys.expires, String(Date.now() + 12 * 3600 * 1000));
+      },
+      [{ flag: ADMIN_COOKIE_KEY, profile: ADMIN_PROFILE_KEY, expires: ADMIN_EXPIRES_KEY }, profile] as const,
+    );
+  }
+
+  /** Sign an operator into the console, as the stand-in's sign-in route would. */
+  async signInOperator(who: OperatorKey): Promise<void> {
+    const operator = operations.operators.find((op) => op.username === who);
+    if (!operator) throw new Error(`No fixture operator called ${who}`);
+    await this.context.addCookies([
+      { name: "lodge_ops", value: String(operator.id), domain: "localhost", path: "/", httpOnly: true, sameSite: "Lax" },
     ]);
   }
 }
