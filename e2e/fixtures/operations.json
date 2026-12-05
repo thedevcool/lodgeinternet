@@ -1,0 +1,351 @@
+{
+  "_about": "Operators and the Operations reports, for the stand-in API (e2e/mock-api.mjs). tunde looks after two hostels and has seen the welcome tour; aisha looks after one and hasn't; kemi is paused; emeka has an invitation waiting. Codes: one in use, one finished; anything else gets the flat 'This code doesn't exist'.",
+  "password": "Ops-e2e-pass-1",
+  "hostels": [
+    {
+      "id": "hst_unity_lodge",
+      "name": "Unity Lodge",
+      "controllerId": "ctl_unity"
+    },
+    {
+      "id": "hst_harmony",
+      "name": "Harmony House",
+      "controllerId": "ctl_unity"
+    },
+    {
+      "id": "hst_palm_court",
+      "name": "Palm Court",
+      "controllerId": "ctl_palm"
+    }
+  ],
+  "controllers": [
+    {
+      "id": "ctl_unity",
+      "name": "Unity",
+      "connection": "self_hosted"
+    },
+    {
+      "id": "ctl_palm",
+      "name": "Palm",
+      "connection": "cloud"
+    }
+  ],
+  "operators": [
+    {
+      "id": 1,
+      "username": "tunde",
+      "name": "Tunde Bakare",
+      "email": "tunde.bakare@example.com",
+      "status": "active",
+      "hostels": [
+        "hst_unity_lodge",
+        "hst_harmony"
+      ],
+      "guideSeen": true,
+      "invitedAt": "2026-11-18T09:00:00Z",
+      "acceptedAt": "2026-11-18T10:12:00Z",
+      "lastSeenAt": "2026-12-05T12:10:00Z"
+    },
+    {
+      "id": 2,
+      "username": "aisha",
+      "name": "Aisha Musa",
+      "email": "aisha.musa@example.com",
+      "status": "active",
+      "hostels": [
+        "hst_palm_court"
+      ],
+      "guideSeen": false,
+      "invitedAt": "2026-11-20T09:00:00Z",
+      "acceptedAt": "2026-11-20T11:30:00Z",
+      "lastSeenAt": "2026-12-04T18:00:00Z"
+    },
+    {
+      "id": 3,
+      "username": "kemi",
+      "name": "Kemi Adeyemi",
+      "email": "kemi.adeyemi@example.com",
+      "status": "suspended",
+      "hostels": [
+        "hst_unity_lodge"
+      ],
+      "guideSeen": true,
+      "invitedAt": "2026-11-10T09:00:00Z",
+      "acceptedAt": "2026-11-10T12:00:00Z",
+      "lastSeenAt": "2026-11-28T08:00:00Z"
+    },
+    {
+      "id": 4,
+      "username": null,
+      "name": "Emeka Obi",
+      "email": "emeka.obi@example.com",
+      "status": "invited",
+      "hostels": [
+        "hst_harmony"
+      ],
+      "guideSeen": false,
+      "invitedAt": "2026-12-04T09:00:00Z",
+      "inviteExpiresAt": "2026-12-07T09:00:00Z",
+      "acceptedAt": null,
+      "lastSeenAt": null
+    }
+  ],
+  "links": {
+    "invite-emeka-1": {
+      "operatorId": 4
+    },
+    "new-link-tunde-1": {
+      "operatorId": 1
+    },
+    "expired-link-1": {
+      "operatorId": 4,
+      "expired": true
+    }
+  },
+  "wifiPasswords": {
+    "hst_unity_lodge": "unity-wifi-2026",
+    "hst_harmony": "harmony-house-77",
+    "hst_palm_court": "palm-court-55"
+  },
+  "codes": {
+    "48151623": {
+      "codeMask": "****1623",
+      "hostel": "Unity Lodge",
+      "planName": "20GB Monthly",
+      "status": "in_use",
+      "dataUsedGb": 12.4,
+      "dataRemainingGb": 7.6,
+      "dataTotalGb": 20,
+      "daysRemaining": 19,
+      "purchasedAt": "2026-11-24T19:14:00Z"
+    },
+    "99887766": {
+      "codeMask": "****7766",
+      "hostel": "Harmony House",
+      "planName": "5GB Weekly",
+      "status": "expired",
+      "dataUsedGb": 5,
+      "dataRemainingGb": 0,
+      "dataTotalGb": 5,
+      "daysRemaining": 0,
+      "purchasedAt": "2026-11-20T08:00:00Z"
+    }
+  },
+  "outages": [
+    {
+      "id": 3,
+      "controllerId": "ctl_palm",
+      "controllerName": "Palm",
+      "startedAt": "2026-12-03T22:02:00Z",
+      "endedAt": "2026-12-03T22:16:00Z",
+      "durationSeconds": 840,
+      "detectedBy": "poll",
+      "lastError": "timed out"
+    },
+    {
+      "id": 2,
+      "controllerId": "ctl_unity",
+      "controllerName": "Unity",
+      "startedAt": "2026-12-01T05:40:00Z",
+      "endedAt": "2026-12-01T05:44:00Z",
+      "durationSeconds": 240,
+      "detectedBy": "poll",
+      "lastError": "timed out"
+    }
+  ],
+  "summary": {
+    "day": {
+      "outages": 0,
+      "downtimeSeconds": 0,
+      "recovered": 0,
+      "averageRecoverySeconds": null,
+      "longestRecoverySeconds": null,
+      "uptimePercent": 100
+    },
+    "week": {
+      "outages": 2,
+      "downtimeSeconds": 1080,
+      "recovered": 2,
+      "averageRecoverySeconds": 540,
+      "longestRecoverySeconds": 840,
+      "uptimePercent": 99.9
+    },
+    "month": {
+      "outages": 2,
+      "downtimeSeconds": 1080,
+      "recovered": 2,
+      "averageRecoverySeconds": 540,
+      "longestRecoverySeconds": 840,
+      "uptimePercent": 99.9
+    },
+    "year": {
+      "outages": 9,
+      "downtimeSeconds": 11100,
+      "recovered": 9,
+      "averageRecoverySeconds": 1233,
+      "longestRecoverySeconds": 2460,
+      "uptimePercent": 99.97
+    }
+  },
+  "selfReports": [
+    {
+      "id": 2,
+      "operatorId": 1,
+      "operatorName": "Tunde Bakare",
+      "hostel": "Unity Lodge",
+      "title": "Block C access point keeps going off",
+      "body": "It went off three times since morning. The plug socket in the corridor feels loose.",
+      "createdAt": "2026-12-05T12:02:00Z",
+      "readAt": null,
+      "readBy": null
+    },
+    {
+      "id": 1,
+      "operatorId": 1,
+      "operatorName": "Tunde Bakare",
+      "hostel": "Harmony House",
+      "title": "Line slow after rain",
+      "body": "Slow from 6pm to 8pm, back to normal after.",
+      "createdAt": "2026-12-02T18:40:00Z",
+      "readAt": "2026-12-03T08:00:00Z",
+      "readBy": "admin:ifeoma"
+    }
+  ],
+  "network": {
+    "_about": "What the stand-in's self-hosted controller (Unity) shows when the `network` scenario is \"on\". Same shapes as backend/app/services/omada_ops.py. `offlineMinutes` becomes offlineSince relative to now.",
+    "ctl_unity": {
+      "devices": [
+        {
+          "mac": "50-91-E3-0A-11-C3",
+          "name": "Block C",
+          "kind": "access_point",
+          "model": "EAP225",
+          "online": false,
+          "offlineMinutes": 18,
+          "people": 0
+        },
+        {
+          "mac": "50-91-E3-0A-11-A1",
+          "name": "Block A",
+          "kind": "access_point",
+          "model": "EAP225",
+          "online": true,
+          "people": 21
+        },
+        {
+          "mac": "50-91-E3-0A-11-B2",
+          "name": "Block B",
+          "kind": "access_point",
+          "model": "EAP225",
+          "online": true,
+          "people": 18
+        },
+        {
+          "mac": "50-91-E3-0A-11-D4",
+          "name": "Gatehouse",
+          "kind": "access_point",
+          "model": "EAP110-Outdoor",
+          "online": true,
+          "people": 14
+        },
+        {
+          "mac": "50-91-E3-0B-22-01",
+          "name": "Main router",
+          "kind": "router",
+          "model": "ER605",
+          "online": true,
+          "people": null
+        },
+        {
+          "mac": "50-91-E3-0C-33-01",
+          "name": "Hall switch",
+          "kind": "switch",
+          "model": "TL-SG2008P",
+          "online": true,
+          "people": null
+        }
+      ],
+      "people": [
+        {
+          "mac": "A4-83-E7-12-C4-19",
+          "name": "Chidinma's iPhone",
+          "accessPoint": "Block A",
+          "wireless": true,
+          "signal": "weak",
+          "onForSeconds": 11520,
+          "usedBytes": 2254857830
+        },
+        {
+          "mac": "9C-5C-F9-44-0B-7E",
+          "name": "Galaxy A15",
+          "accessPoint": "Block B",
+          "wireless": true,
+          "signal": "strong",
+          "onForSeconds": 3000,
+          "usedBytes": 1503238553
+        },
+        {
+          "mac": "3C-22-FB-90-1D-5A",
+          "name": "IBRAHIM-LAPTOP",
+          "accessPoint": "Block B",
+          "wireless": true,
+          "signal": "fair",
+          "onForSeconds": 21600,
+          "usedBytes": 1027604480
+        },
+        {
+          "mac": "08-D4-6A-77-21-0C",
+          "name": "TECNO SPARK 20",
+          "accessPoint": "Gatehouse",
+          "wireless": true,
+          "signal": "strong",
+          "onForSeconds": 3600,
+          "usedBytes": 671088640
+        },
+        {
+          "mac": "D2-41-8E-55-3F-A2",
+          "name": "Unnamed device ··3F:A2",
+          "accessPoint": "Block A",
+          "wireless": true,
+          "signal": "fair",
+          "onForSeconds": 720,
+          "usedBytes": 220200960
+        }
+      ],
+      "blocked": [
+        {
+          "mac": "6E-10-2B-C8-90-01",
+          "name": "Old Infinix",
+          "lastSeen": "2026-12-02T19:40:00Z"
+        }
+      ],
+      "networks": [
+        {
+          "id": "ssid_customers",
+          "name": "Lodge-Unity",
+          "enabled": true,
+          "guest": false
+        },
+        {
+          "id": "ssid_staff",
+          "name": "Unity-Staff",
+          "enabled": false,
+          "guest": false
+        }
+      ],
+      "internet": {
+        "routerOnline": true,
+        "lines": [
+          {
+            "name": "WAN1",
+            "connected": true,
+            "downMbps": 38,
+            "upMbps": 9,
+            "latencyMs": 23,
+            "provider": "Spectranet"
+          }
+        ]
+      }
+    }
+  }
+}

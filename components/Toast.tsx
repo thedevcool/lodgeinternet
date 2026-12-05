@@ -113,7 +113,8 @@ function ToastItem({
         <button
           onClick={() => onRemove(toast.id)}
           aria-label="Dismiss"
-          className="-mr-1 rounded-full p-1 opacity-50 transition-opacity hover:opacity-90"
+          // 44 × 44 to tap (F5); the negative margins keep the toast its size.
+          className="-my-3 -mr-3 grid h-11 w-11 shrink-0 place-items-center rounded-full opacity-50 transition-opacity hover:opacity-90"
         >
           <X className="h-4 w-4" />
         </button>

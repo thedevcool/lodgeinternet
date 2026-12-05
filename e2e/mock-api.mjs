@@ -26,8 +26,9 @@
  * all of this for the specs.
  *
  * Sign-in is a cookie, as on the real backend: `lodge_customer=<uid>` for
- * customers, `lodge_admin=<username>` for admins, both HttpOnly, and each
- * only counts with the matching `X-Lodge-Client` header (site / admin).
+ * customers, `lodge_admin=<username>` for admins, `lodge_ops=<id>` for
+ * operators, all HttpOnly, and each only counts with the matching
+ * `X-Lodge-Client` header (site / admin / operations).
  *
  * No dependencies: `node e2e/mock-api.mjs`. Port 4010 unless MOCK_API_PORT.
  */
@@ -51,6 +52,7 @@ const WALLET = fixture("wallet");
 const BLOG = fixture("blog");
 const LEGAL = fixture("legal");
 const ADMINS = fixture("admins");
+const OPS = fixture("operations");
 
 // ── Scenarios ───────────────────────────────────────────────────────────────
 
@@ -83,6 +85,14 @@ const DEFAULT_SCENARIO = {
   // "none" (no giveaway: the link is unknown) | "open" | "ended" |
   // "out-of-codes" | "everyone" (open, and not only to new accounts).
   giveaway: "none",
+  // Operations: the controllers' state on the operators' dashboard and in the
+  // superadmin's reports. "up" | "one-down" (Unity, 12 minutes ago) |
+  // "unchecked" (no check has run yet).
+  controllers: "up",
+  // Operations' network actions (fixtures/operations.json `network`):
+  // "off" (every switch off, as every controller starts) | "on" (all four
+  // on for Unity, the self-hosted controller; Palm is on the cloud and has none).
+  network: "off",
   // The backend's lockdown switch (GET /api/service-status).
   maintenance: false,
   // Routes to break: [{ route: "GET /api/hostels", status: 500, times: 1 }]
@@ -131,6 +141,8 @@ function freshSession(knobs = {}) {
     reviews: structuredClone(BLOG.reviews),
     drafts: {},
     coversApproved: scenario.covers === "approved",
+    // Operations: the operators, their links, what they did and wrote.
+    ops: freshOperations(scenario),
   };
 }
 
@@ -272,6 +284,133 @@ function signedInAdmin(req) {
 }
 
 const NOT_SIGNED_IN = () => apiError(401, "Not signed in.", "NOT_SIGNED_IN");
+
+// ── Operations (backend/app/routers/operations*.py, admin_operators.py) ─────
+
+function freshOperations(scenario) {
+  const now = Date.now();
+  const operators = structuredClone(OPS.operators).map((op) =>
+    // A waiting invitation is always 1 day old with 2 to run, whatever day the tests run.
+    op.status === "invited"
+      ? { ...op, invitedAt: new Date(now - 86_400_000).toISOString(), inviteExpiresAt: new Date(now + 2 * 86_400_000).toISOString() }
+      : op,
+  );
+  const log = [];
+  let id = 50;
+  for (const outage of [...OPS.outages].reverse()) {
+    log.unshift({ id: ++id, at: outage.startedAt, kind: "outage", actor: "system", operatorId: null, hostel: null, controllerId: outage.controllerId, action: "controller_down", target: outage.controllerName, result: "info", errorCode: null, detail: {} });
+    log.unshift({ id: ++id, at: outage.endedAt, kind: "outage", actor: "system", operatorId: null, hostel: null, controllerId: outage.controllerId, action: "controller_up", target: outage.controllerName, result: "info", errorCode: null, detail: { durationSeconds: outage.durationSeconds } });
+  }
+  const switches = Object.fromEntries(OPS.controllers.map((c) => [c.id, []]));
+  if (scenario.network === "on") switches.ctl_unity = ["devices", "clients", "wan", "ssid"];
+  const network = structuredClone(OPS.network.ctl_unity);
+  for (const device of network.devices) {
+    device.offlineSince = device.online ? null : new Date(now - device.offlineMinutes * 60_000).toISOString();
+    delete device.offlineMinutes;
+  }
+  return { operators, links: structuredClone(OPS.links), log, reports: structuredClone(OPS.selfReports), nextId: 100, switches, network: { ctl_unity: network } };
+}
+
+function opsHostels(ids, session) {
+  return ids
+    .map((id) => OPS.hostels.find((h) => h.id === id))
+    .filter(Boolean)
+    .map((h) => ({ ...h, actions: session ? session.ops.switches[h.controllerId] ?? [] : [] }));
+}
+
+function operatorById(session, id) {
+  return session.ops.operators.find((op) => op.id === Number(id)) ?? null;
+}
+
+function signedInOperator(req, session) {
+  if (req.headers["x-lodge-client"] !== "operations") return null;
+  const op = operatorById(session, cookiesOf(req).lodge_ops);
+  return op && op.status === "active" ? op : null;
+}
+
+function operatorProfile(op, session) {
+  return { id: op.id, username: op.username, name: op.name, email: op.email, guideSeen: op.guideSeen, hostels: opsHostels(op.hostels, session) };
+}
+
+function operatorSession(op, session) {
+  return answer(200, { success: true, expiresAt: Math.floor(Date.now() / 1000) + 8 * 3600, operator: operatorProfile(op, session) }, [setCookie("lodge_ops", String(op.id))]);
+}
+
+/**
+ * The operator's hostel and its controller's network, if `needs` is on there.
+ * Otherwise the backend's refusal: "not found" for someone else's hostel,
+ * ACTION_NOT_AVAILABLE for a switch that is off.
+ */
+function withNetwork(op, session, hostelId, needs, then) {
+  const hostel = op.hostels.includes(hostelId) ? opsHostels([hostelId], session)[0] : null;
+  if (!hostel) return apiError(404, "We couldn't find that hostel.", "HOSTEL_NOT_FOUND");
+  const allowed = Array.isArray(needs) ? needs.some((n) => hostel.actions.includes(n)) : hostel.actions.includes(needs);
+  if (!allowed) return apiError(404, "That isn't available for this hostel.", "ACTION_NOT_AVAILABLE");
+  return then(hostel, session.ops.network[hostel.controllerId]);
+}
+
+function networkAction(session, op, hostel, action, target, detail = {}) {
+  opsLog(session, { actor: `operator:${op.id}`, operatorId: op.id, hostel: hostel.name, controllerId: hostel.controllerId, action, target, detail });
+  return answer(200, { success: true });
+}
+
+function macTail(mac) {
+  const pairs = mac.split("-");
+  return `··${pairs[4]}:${pairs[5]}`;
+}
+
+/** What the superadmin's Network actions page lists: controllers that can take them. */
+function switchesJson(session, controller) {
+  return {
+    id: controller.id,
+    name: controller.name,
+    hostels: OPS.hostels.filter((h) => h.controllerId === controller.id).map((h) => h.name),
+    supported: controller.connection === "self_hosted" ? ["devices", "clients", "wan", "ssid"] : [],
+    on: session.ops.switches[controller.id] ?? [],
+  };
+}
+
+function opsLog(session, entry) {
+  session.ops.log.unshift({ id: ++session.ops.nextId, at: new Date().toISOString(), kind: "action", actor: "system", operatorId: null, hostel: null, controllerId: null, target: null, result: "ok", errorCode: null, detail: {}, ...entry });
+}
+
+function asOperator(req, session, then) {
+  const op = signedInOperator(req, session);
+  return op ? then(op) : apiError(401, "Please sign in to continue.", "operator_auth_required");
+}
+
+/** Each controller's state, as the minute-by-minute check left it in this world. */
+function controllerStates(session) {
+  const twelveMinutesAgo = new Date(Date.now() - 12 * 60_000).toISOString();
+  const states = {};
+  for (const controller of OPS.controllers) {
+    if (session.scenario.controllers === "unchecked") states[controller.id] = { state: "unknown", since: null, checkedAt: null };
+    else if (session.scenario.controllers === "one-down" && controller.id === "ctl_unity") states[controller.id] = { state: "down", since: twelveMinutesAgo, checkedAt: new Date().toISOString() };
+    else states[controller.id] = { state: "up", since: "2026-12-01T05:44:00Z", checkedAt: new Date().toISOString() };
+  }
+  return states;
+}
+
+function adminOperatorJson(op) {
+  const expired = op.status === "invited" && op.inviteExpiresAt && new Date(op.inviteExpiresAt).getTime() < Date.now();
+  return {
+    id: op.id,
+    email: op.email,
+    name: op.name,
+    username: op.username,
+    status: expired ? "inviteExpired" : op.status,
+    hostels: opsHostels(op.hostels).map((h) => ({ id: h.id, name: h.name })),
+    invitedAt: op.invitedAt ?? null,
+    invitedBy: "admin:ifeoma",
+    inviteExpiresAt: op.status === "invited" ? op.inviteExpiresAt ?? null : null,
+    acceptedAt: op.acceptedAt ?? null,
+    lastSeenAt: op.lastSeenAt ?? null,
+  };
+}
+
+function adminChange(session, admin, op, action) {
+  opsLog(session, { kind: "admin", actor: `admin:${admin.username}`, operatorId: op?.id ?? null, action, target: op?.email ?? null, result: "ok" });
+}
 
 /** Where Palm Court's giveaway stands in this world, or null when there is none. */
 function welcomeStatus(session) {
@@ -1057,6 +1196,367 @@ const routes = {
         return answer(200, reviewRow(session, post));
       }),
     ),
+
+  // ── Operations: the operators' console ───────────────────────────────────
+  "POST /api/operations/invite/check": ({ session, body }) => {
+    const link = session.ops.links[body.token];
+    const op = link && operatorById(session, link.operatorId);
+    if (!op) return apiError(410, "This link has already been used, or a newer one was sent. Sign in with your username and password, or ask for a new link.", "LINK_INVALID");
+    if (op.status === "suspended") return apiError(403, "This account has been paused. Speak to the person who added you.", "ACCOUNT_SUSPENDED");
+    if (link.expired) return apiError(410, "This link has expired. Ask the person who added you to send a new one.", "LINK_EXPIRED");
+    return answer(200, { success: true, email: op.email, name: op.name, username: op.username, hostels: opsHostels(op.hostels).map((h) => h.name), expiresAt: null });
+  },
+
+  "POST /api/operations/invite/accept": ({ session, body }) => {
+    const link = session.ops.links[body.token];
+    const op = link && !link.expired ? operatorById(session, link.operatorId) : null;
+    const username = String(body.username || "").trim().toLowerCase();
+    if (op && !op.username && !/^[a-z][a-z0-9._-]{2,29}$/.test(username))
+      return apiError(400, "Usernames are 3 to 30 letters or numbers, starting with a letter. Dots, dashes and underscores are fine.", "USERNAME_INVALID");
+    if (String(body.password || "").length < 8) return apiError(400, "Use at least 8 characters for your password.", "PASSWORD_SHORT");
+    if (body.password !== body.confirmPassword) return apiError(400, "The two passwords don't match.", "PASSWORD_MISMATCH");
+    if (!op) return apiError(410, "This link has already been used, or a newer one was sent. Sign in with your username and password, or ask for a new link.", "LINK_INVALID");
+    if (!op.username && session.ops.operators.some((other) => other.username === username))
+      return apiError(409, "That username is taken. Try another.", "USERNAME_TAKEN");
+    const firstTime = !op.username;
+    Object.assign(op, { username: op.username || username, password: body.password, status: "active", acceptedAt: op.acceptedAt || new Date().toISOString() });
+    delete session.ops.links[body.token]; // a link works once
+    opsLog(session, { actor: `operator:${op.id}`, operatorId: op.id, action: firstTime ? "invite_accepted" : "password_reset", target: op.username });
+    return operatorSession(op, session);
+  },
+
+  "POST /api/operations/login": ({ session, body }) => {
+    const username = String(body.username || "").trim().toLowerCase();
+    if (!username || !body.password) return apiError(400, "Enter your username and password.", "FIELDS_REQUIRED");
+    const op = session.ops.operators.find((o) => o.username === username);
+    if (!op || body.password !== (op.password ?? OPS.password)) return apiError(401, "That username and password don't match.", "INVALID_CREDENTIALS");
+    if (op.status !== "active") return apiError(403, "This account has been paused. Speak to the person who added you.", "ACCOUNT_SUSPENDED");
+    opsLog(session, { actor: `operator:${op.id}`, operatorId: op.id, action: "signed_in" });
+    return operatorSession(op, session);
+  },
+
+  "POST /api/operations/refresh": ({ req, session }) => asOperator(req, session, (op) => operatorSession(op, session)),
+  "POST /api/operations/logout": () => answer(200, { success: true }, [clearCookie("lodge_ops")]),
+  "GET /api/operations/me": ({ req, session }) => asOperator(req, session, (op) => answer(200, { success: true, operator: operatorProfile(op, session) })),
+
+  "POST /api/operations/guide/seen": ({ req, session }) =>
+    asOperator(req, session, (op) => {
+      op.guideSeen = true;
+      return answer(200, { success: true });
+    }),
+
+  "GET /api/operations/dashboard": ({ req, session }) =>
+    asOperator(req, session, (op) => {
+      const states = controllerStates(session);
+      const hostels = opsHostels(op.hostels, session).map((h) => ({ id: h.id, name: h.name, controller: states[h.controllerId], actions: h.actions }));
+      return answer(200, {
+        success: true,
+        hostels,
+        attention: hostels.filter((h) => h.controller.state === "down").map((h) => ({ kind: "controller_down", hostelId: h.id, hostel: h.name, since: h.controller.since })),
+        recent: session.ops.log.filter((e) => e.operatorId === op.id && e.kind === "action").slice(0, 5),
+      });
+    }),
+
+  "GET /api/operations/hostels/:id/wifi-password": ({ req, session, params }) =>
+    asOperator(req, session, (op) => {
+      const hostel = op.hostels.includes(params.id) ? opsHostels([params.id])[0] : null;
+      if (!hostel) return apiError(404, "That hostel isn't one of yours.", "HOSTEL_NOT_FOUND");
+      opsLog(session, { actor: `operator:${op.id}`, operatorId: op.id, hostel: hostel.name, action: "wifi_password_viewed" });
+      return answer(200, { success: true, hostel: hostel.name, password: OPS.wifiPasswords[hostel.id] ?? "" });
+    }),
+
+  "POST /api/operations/codes/lookup": ({ req, session, body }) =>
+    asOperator(req, session, (op) => {
+      const code = String(body.code || "").trim().replace(/[\s-]/g, "");
+      if (!code) return apiError(400, "Type the code the customer gave you.", "CODE_REQUIRED");
+      const found = OPS.codes[code];
+      const mine = found && opsHostels(op.hostels).some((h) => h.name === found.hostel);
+      const codeMask = `****${code.slice(-4)}`;
+      opsLog(session, { actor: `operator:${op.id}`, operatorId: op.id, hostel: mine ? found.hostel : null, action: "code_looked_up", target: codeMask });
+      return mine ? answer(200, { success: true, inUse: true, ...found }) : answer(200, { success: true, inUse: false, codeMask });
+    }),
+
+  "POST /api/operations/reports": ({ req, session, body }) =>
+    asOperator(req, session, (op) => {
+      if (!String(body.title || "").trim()) return apiError(400, "Give your report a short title.", "TITLE_REQUIRED");
+      if (!String(body.body || "").trim()) return apiError(400, "Say what happened.", "BODY_REQUIRED");
+      const hostel = body.hostelId ? opsHostels([body.hostelId])[0]?.name ?? null : null;
+      const report = { id: ++session.ops.nextId, operatorId: op.id, operatorName: op.name, hostel, title: String(body.title).trim(), body: String(body.body).trim(), createdAt: new Date().toISOString(), readAt: null, readBy: null };
+      session.ops.reports.unshift(report);
+      opsLog(session, { actor: `operator:${op.id}`, operatorId: op.id, hostel, action: "report_submitted", target: report.title });
+      return answer(200, { success: true, report: { id: report.id, hostel, title: report.title, body: report.body, createdAt: report.createdAt, read: false } });
+    }),
+
+  "GET /api/operations/reports": ({ req, session }) =>
+    asOperator(req, session, (op) =>
+      answer(200, {
+        success: true,
+        reports: session.ops.reports
+          .filter((r) => r.operatorId === op.id)
+          .map((r) => ({ id: r.id, hostel: r.hostel, title: r.title, body: r.body, createdAt: r.createdAt, read: Boolean(r.readAt) })),
+      }),
+    ),
+
+  // ── Operations: the network (backend/app/routers/operations_network.py) ──
+  "GET /api/operations/hostels/:id/devices": ({ req, session, params }) =>
+    asOperator(req, session, (op) => withNetwork(op, session, params.id, "devices", (_h, net) => answer(200, { success: true, devices: net.devices }))),
+
+  "POST /api/operations/hostels/:id/devices/:mac/restart": ({ req, session, params, body }) =>
+    asOperator(req, session, (op) =>
+      withNetwork(op, session, params.id, "devices", (hostel, net) => {
+        if (body.confirm !== true) return apiError(400, "Confirm this first.", "CONFIRM_REQUIRED");
+        const device = net.devices.find((d) => d.mac === params.mac);
+        if (!device) return apiError(404, "We couldn't find that device.", "DEVICE_NOT_FOUND");
+        if (!device.online) return apiError(409, "That device is offline, so it can't be restarted from here. Check its power first.", "DEVICE_OFFLINE");
+        return networkAction(session, op, hostel, "device_restarted", device.name, { device: macTail(device.mac), people: device.people });
+      }),
+    ),
+
+  "POST /api/operations/hostels/:id/devices/:mac/locate": ({ req, session, params, body }) =>
+    asOperator(req, session, (op) =>
+      withNetwork(op, session, params.id, "devices", (hostel, net) => {
+        const device = net.devices.find((d) => d.mac === params.mac);
+        if (!device) return apiError(404, "We couldn't find that device.", "DEVICE_NOT_FOUND");
+        return networkAction(session, op, hostel, body.on === false ? "device_locate_stopped" : "device_located", device.name);
+      }),
+    ),
+
+  "GET /api/operations/hostels/:id/people": ({ req, session, params }) =>
+    asOperator(req, session, (op) => withNetwork(op, session, params.id, "clients", (_h, net) => answer(200, { success: true, people: net.people }))),
+
+  "GET /api/operations/hostels/:id/people/blocked": ({ req, session, params }) =>
+    asOperator(req, session, (op) => withNetwork(op, session, params.id, "clients", (_h, net) => answer(200, { success: true, blocked: net.blocked }))),
+
+  "POST /api/operations/hostels/:id/people/:mac/reconnect": ({ req, session, params, body }) =>
+    asOperator(req, session, (op) =>
+      withNetwork(op, session, params.id, "clients", (hostel, net) => {
+        if (body.confirm !== true) return apiError(400, "Confirm this first.", "CONFIRM_REQUIRED");
+        const person = net.people.find((p) => p.mac === params.mac);
+        if (!person) return apiError(404, "That device isn't on this hostel's network any more.", "CLIENT_NOT_FOUND");
+        return networkAction(session, op, hostel, "client_reconnected", macTail(person.mac));
+      }),
+    ),
+
+  "POST /api/operations/hostels/:id/people/:mac/block": ({ req, session, params, body }) =>
+    asOperator(req, session, (op) =>
+      withNetwork(op, session, params.id, "clients", (hostel, net) => {
+        if (body.confirm !== true) return apiError(400, "Confirm this first.", "CONFIRM_REQUIRED");
+        const person = net.people.find((p) => p.mac === params.mac);
+        if (!person) return apiError(404, "That device isn't on this hostel's network any more.", "CLIENT_NOT_FOUND");
+        net.people = net.people.filter((p) => p !== person);
+        net.blocked.unshift({ mac: person.mac, name: person.name, lastSeen: new Date().toISOString() });
+        return networkAction(session, op, hostel, "client_blocked", macTail(person.mac));
+      }),
+    ),
+
+  "POST /api/operations/hostels/:id/people/:mac/unblock": ({ req, session, params }) =>
+    asOperator(req, session, (op) =>
+      withNetwork(op, session, params.id, "clients", (hostel, net) => {
+        const person = net.blocked.find((p) => p.mac === params.mac);
+        if (!person) return apiError(404, "That device isn't on this hostel's network any more.", "CLIENT_NOT_FOUND");
+        net.blocked = net.blocked.filter((p) => p !== person);
+        return networkAction(session, op, hostel, "client_unblocked", macTail(person.mac));
+      }),
+    ),
+
+  "GET /api/operations/hostels/:id/network": ({ req, session, params }) =>
+    asOperator(req, session, (op) =>
+      withNetwork(op, session, params.id, ["ssid", "wan"], (hostel, net) =>
+        answer(200, {
+          success: true,
+          ...(hostel.actions.includes("ssid") ? { networks: net.networks } : {}),
+          ...(hostel.actions.includes("wan") ? { internet: net.internet } : {}),
+        }),
+      ),
+    ),
+
+  "POST /api/operations/hostels/:id/networks/:ssid": ({ req, session, params, body }) =>
+    asOperator(req, session, (op) =>
+      withNetwork(op, session, params.id, "ssid", (hostel, net) => {
+        if (typeof body.enabled !== "boolean") return apiError(400, "Say whether the network should be on or off.", "ENABLED_REQUIRED");
+        if (!body.enabled && body.confirm !== true) return apiError(400, "Confirm this first.", "CONFIRM_REQUIRED");
+        const network = net.networks.find((n) => n.id === params.ssid);
+        if (!network) return apiError(404, "We couldn't find that Wi-Fi network.", "NETWORK_NOT_FOUND");
+        network.enabled = body.enabled;
+        return networkAction(session, op, hostel, body.enabled ? "network_turned_on" : "network_turned_off", network.name);
+      }),
+    ),
+
+  // ── Operations: Admin › Operators (superadmin only) ─────────────────────
+  "GET /api/admin/operators/network-actions": ({ req, session }) =>
+    asSuperAdmin(req, () => {
+      const able = OPS.controllers.filter((c) => c.connection === "self_hosted");
+      return answer(200, {
+        success: true,
+        controllers: able.map((c) => switchesJson(session, c)),
+        notAvailable: OPS.controllers.length - able.length,
+      });
+    }),
+
+  "PATCH /api/admin/operators/network-actions/:id": ({ req, session, params, body }) =>
+    asSuperAdmin(req, () => {
+      const controller = OPS.controllers.find((c) => c.id === params.id);
+      if (!controller) return apiError(404, "That controller no longer exists.", "CONTROLLER_NOT_FOUND");
+      const wanted = Array.isArray(body.actions) ? body.actions : null;
+      if (!wanted) return apiError(400, "Send the list of actions to turn on.", "ACTIONS_REQUIRED");
+      const can = switchesJson(session, controller).supported;
+      if (!wanted.every((a) => can.includes(a))) return apiError(400, "This controller can't take that action yet.", "ACTION_NOT_SUPPORTED");
+      const before = session.ops.switches[controller.id] ?? [];
+      const after = ["devices", "clients", "wan", "ssid"].filter((a) => wanted.includes(a));
+      session.ops.switches[controller.id] = after;
+      opsLog(session, { kind: "admin", actor: "admin:ifeoma", controllerId: controller.id, action: "network_actions_changed", target: controller.name, detail: { on: after, turnedOn: after.filter((a) => !before.includes(a)), turnedOff: before.filter((a) => !after.includes(a)) } });
+      return answer(200, { success: true, controller: switchesJson(session, controller) });
+    }),
+
+  "GET /api/admin/operators": ({ req, session }) =>
+    asSuperAdmin(req, () => {
+      const ops = session.ops.operators.map(adminOperatorJson);
+      const down = Object.values(controllerStates(session)).filter((c) => c.state === "down").length;
+      return answer(200, {
+        success: true,
+        operators: ops,
+        kpis: {
+          total: ops.length,
+          active: ops.filter((o) => o.status === "active").length,
+          invited: ops.filter((o) => o.status === "invited").length,
+          inviteExpired: ops.filter((o) => o.status === "inviteExpired").length,
+          suspended: ops.filter((o) => o.status === "suspended").length,
+          controllersDown: down,
+          outagesThisWeek: OPS.summary.week.outages + down,
+          unreadReports: session.ops.reports.filter((r) => !r.readAt).length,
+          actionsToday: session.ops.log.filter((e) => e.kind === "action").length,
+          weekStartsAt: null,
+        },
+        hostels: OPS.hostels.map((h) => ({ id: h.id, name: h.name })),
+      });
+    }),
+
+  "GET /api/admin/operators/:id": ({ req, session, params }) =>
+    asSuperAdmin(req, () => {
+      const op = operatorById(session, params.id);
+      if (!op) return apiError(404, "That operator no longer exists.", "OPERATOR_NOT_FOUND");
+      const recent = session.ops.log.filter((e) => e.operatorId === op.id).slice(0, 20);
+      return answer(200, { success: true, operator: adminOperatorJson(op), recent, actionsLast30Days: recent.filter((e) => e.kind === "action").length });
+    }),
+
+  "POST /api/admin/operators/invite": ({ req, session, body }) =>
+    asSuperAdmin(req, (admin) => {
+      const email = String(body.email || "").trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return apiError(400, "Enter a valid email address.", "EMAIL_INVALID");
+      if (!Array.isArray(body.hostels) || body.hostels.length === 0) return apiError(400, "Choose at least one hostel.", "HOSTELS_REQUIRED");
+      if (session.ops.operators.some((op) => op.email === email)) return apiError(409, "Someone with that email is already an operator.", "EMAIL_TAKEN");
+      const op = { id: ++session.ops.nextId, username: null, name: String(body.name || "").trim(), email, status: "invited", hostels: body.hostels, guideSeen: false, invitedAt: new Date().toISOString(), inviteExpiresAt: new Date(Date.now() + 3 * 86_400_000).toISOString(), acceptedAt: null, lastSeenAt: null };
+      session.ops.operators.push(op);
+      adminChange(session, admin, op, "operator_invited");
+      return answer(200, { success: true, emailSent: true, operator: adminOperatorJson(op) });
+    }),
+
+  "POST /api/admin/operators/:id/send-link": ({ req, session, params }) =>
+    asSuperAdmin(req, (admin) => {
+      const op = operatorById(session, params.id);
+      if (!op) return apiError(404, "That operator no longer exists.", "OPERATOR_NOT_FOUND");
+      if (op.status === "suspended") return apiError(409, "Reactivate this operator first.", "OPERATOR_SUSPENDED");
+      adminChange(session, admin, op, op.acceptedAt ? "sign_in_link_sent" : "invite_resent");
+      return answer(200, { success: true, operator: adminOperatorJson(op) });
+    }),
+
+  "PATCH /api/admin/operators/:id": ({ req, session, params, body }) =>
+    asSuperAdmin(req, (admin) => {
+      const op = operatorById(session, params.id);
+      if (!op) return apiError(404, "That operator no longer exists.", "OPERATOR_NOT_FOUND");
+      if ("name" in body) op.name = String(body.name).trim();
+      if ("email" in body) op.email = String(body.email).trim().toLowerCase();
+      if ("hostels" in body) op.hostels = body.hostels;
+      adminChange(session, admin, op, "operator_updated");
+      return answer(200, { success: true, operator: adminOperatorJson(op) });
+    }),
+
+  "POST /api/admin/operators/:id/suspend": ({ req, session, params }) =>
+    asSuperAdmin(req, (admin) => {
+      const op = operatorById(session, params.id);
+      if (!op || !op.acceptedAt) return apiError(409, "Only an operator who has accepted their invitation can be paused or restored. Withdraw the invitation instead.", "NOT_ACCEPTED");
+      op.status = "suspended";
+      adminChange(session, admin, op, "operator_suspended");
+      return answer(200, { success: true, operator: adminOperatorJson(op) });
+    }),
+
+  "POST /api/admin/operators/:id/reactivate": ({ req, session, params }) =>
+    asSuperAdmin(req, (admin) => {
+      const op = operatorById(session, params.id);
+      if (!op || !op.acceptedAt) return apiError(409, "Only an operator who has accepted their invitation can be paused or restored. Withdraw the invitation instead.", "NOT_ACCEPTED");
+      op.status = "active";
+      adminChange(session, admin, op, "operator_reactivated");
+      return answer(200, { success: true, operator: adminOperatorJson(op) });
+    }),
+
+  "POST /api/admin/operators/:id/sign-out": ({ req, session, params }) =>
+    asSuperAdmin(req, (admin) => {
+      const op = operatorById(session, params.id);
+      if (!op) return apiError(404, "That operator no longer exists.", "OPERATOR_NOT_FOUND");
+      adminChange(session, admin, op, "operator_signed_out");
+      return answer(200, { success: true });
+    }),
+
+  "DELETE /api/admin/operators/:id/invite": ({ req, session, params }) =>
+    asSuperAdmin(req, (admin) => {
+      const op = operatorById(session, params.id);
+      if (!op || op.acceptedAt) return apiError(409, "This invitation has already been accepted. Pause the operator instead.", "ALREADY_ACCEPTED");
+      session.ops.operators = session.ops.operators.filter((other) => other.id !== op.id);
+      adminChange(session, admin, op, "invite_withdrawn");
+      return answer(200, { success: true });
+    }),
+
+  "GET /api/admin/operators/reports/activity": ({ req, session, query }) =>
+    asSuperAdmin(req, () => {
+      const kinds = (query.get("kind") || "").split(",").filter(Boolean);
+      const who = query.get("operatorId");
+      const hostel = query.get("hostel");
+      const names = Object.fromEntries(session.ops.operators.map((op) => [op.id, op.name || op.username || op.email]));
+      const entries = session.ops.log
+        .filter((e) => (!kinds.length || kinds.includes(e.kind)) && (!who || e.operatorId === Number(who)) && (!hostel || e.hostel === hostel))
+        .map((e) => ({ ...e, operatorName: names[e.operatorId] ?? null }));
+      return answer(200, { success: true, entries, nextBefore: null });
+    }),
+
+  "GET /api/admin/operators/reports/outages": ({ req, session }) =>
+    asSuperAdmin(req, () => {
+      const states = controllerStates(session);
+      const down = OPS.controllers.filter((c) => states[c.id].state === "down");
+      const open = down.map((c, i) => ({ id: 90 + i, controllerId: c.id, controllerName: c.name, startedAt: states[c.id].since, endedAt: null, durationSeconds: null, detectedBy: "poll", lastError: "timed out" }));
+      const periods = ["day", "week", "month", "year"].map((key) => ({ key, label: key, start: null, end: null }));
+      const figures = (id) => Object.fromEntries(periods.map(({ key }) => {
+        const mine = OPS.outages.filter((o) => o.controllerId === id);
+        if (key === "day" || mine.length === 0) return [key, { ...OPS.summary.day }];
+        const longest = Math.max(...mine.map((o) => o.durationSeconds));
+        return [key, { outages: mine.length, downtimeSeconds: mine.reduce((sum, o) => sum + o.durationSeconds, 0), recovered: mine.length, averageRecoverySeconds: longest, longestRecoverySeconds: longest, uptimePercent: 99.9 }];
+      }));
+      return answer(200, {
+        success: true,
+        generatedAt: new Date().toISOString(),
+        periods,
+        overall: OPS.summary,
+        downNow: down.length,
+        controllers: OPS.controllers.map((c) => ({ id: c.id, name: c.name, ...states[c.id], periods: figures(c.id) })),
+        outages: [...open, ...OPS.outages],
+        nextBefore: null,
+      });
+    }),
+
+  "GET /api/admin/operators/reports/self": ({ req, session, query }) =>
+    asSuperAdmin(req, () => {
+      const unreadOnly = query.get("unread") === "1";
+      const reports = session.ops.reports.filter((r) => !unreadOnly || !r.readAt);
+      return answer(200, { success: true, reports, unread: session.ops.reports.filter((r) => !r.readAt).length, nextBefore: null });
+    }),
+
+  "POST /api/admin/operators/reports/self/:id/read": ({ req, session, params }) =>
+    asSuperAdmin(req, (admin) => {
+      const report = session.ops.reports.find((r) => r.id === Number(params.id));
+      if (!report) return apiError(404, "That report no longer exists.", "REPORT_NOT_FOUND");
+      report.readAt = report.readAt ?? new Date().toISOString();
+      report.readBy = report.readBy ?? `admin:${admin.username}`;
+      return answer(200, { success: true });
+    }),
 };
 
 // ── Route helpers that need the tables above ────────────────────────────────
