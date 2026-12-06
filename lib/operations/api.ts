@@ -169,6 +169,23 @@ export type NetworkAnswer = {
   internet?: { routerOnline: boolean; lines: InternetLine[] } | null;
 };
 
+/**
+ * One controller on Home's overview (GET /api/operations/overview): only
+ * controllers with the `devices` switch on. Hostels on one controller come as
+ * one entry. `devices` is null while the controller is down (never old
+ * numbers) or when it couldn't be read (`error` says why).
+ */
+export type OverviewController = {
+  id: string;
+  hostels: { id: string; name: string }[];
+  state: ControllerState;
+  since: string | null;
+  devices: NetworkDevice[] | null;
+  error: string | null;
+};
+
+export type Overview = { success: true; controllers: OverviewController[] };
+
 export type CodeLookup =
   | { success: true; inUse: false; codeMask: string }
   | {

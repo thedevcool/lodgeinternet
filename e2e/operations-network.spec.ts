@@ -22,11 +22,53 @@ test("with every switch off, nothing about the network shows", async ({ page, ap
   const tabs = page.getByRole("navigation", { name: "Tabs" });
   await expect(tabs.getByRole("link")).toHaveText(["Home", "Codes", "More"]);
 
+  // No overview on Home either: the plain hostel cards stay.
+  await expect(page.getByRole("heading", { name: "Your hostels" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Overview" })).toHaveCount(0);
+
   await page.goto("/operations/devices");
   await expect(page.getByText("Nothing to show")).toBeVisible();
   await page.goto("/operations/wifi");
   await expect(page.getByRole("heading", { level: 1, name: "Wi-Fi password" })).toBeVisible();
   await expect(page.getByRole("switch")).toHaveCount(0);
+});
+
+test("Home's overview: one ring for the controller, a small ring per access point, and taps open the device", async ({ page, api }) => {
+  await api.scenario({ network: "on" });
+  await api.signInOperator("tunde");
+  await page.goto("/operations");
+
+  // Tunde's two hostels share the Unity controller: one card, and no plain hostel cards.
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  const card = page.getByRole("article", { name: "Unity Lodge · Harmony House" });
+  await expect(card.getByRole("button", { name: /^Devices online at Unity Lodge · Harmony House: 5 of 6 1 offline/ })).toBeVisible();
+  await expect(card.getByText("3 of 4", { exact: true })).toBeVisible();
+  await expect(card.getByText("53", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Your (other )?hostels/ })).toHaveCount(0);
+  // Offline first, then busiest first.
+  await expect(card.getByRole("listitem")).toHaveText([/Offline: Block C/, /21 people on Block A/, /18 people on Block B/, /14 people on Gatehouse/]);
+  await checkPage(page);
+
+  await card.getByRole("button", { name: "21 people on Block A" }).click();
+  await expect(page).toHaveURL(/\/operations\/devices$/);
+  await expect(page.getByRole("dialog", { name: "Block A" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.goto("/operations");
+  await page.getByRole("button", { name: /Block C access point.*Offline for 18 min/ }).click();
+  await expect(page.getByRole("dialog", { name: "Block C" })).toBeVisible();
+});
+
+test("Home's overview never shows old numbers for a controller that is down", async ({ page, api }) => {
+  await api.scenario({ network: "on", controllers: "one-down" });
+  await api.signInOperator("tunde");
+  await page.goto("/operations");
+
+  const card = page.getByRole("article", { name: "Unity Lodge · Harmony House" });
+  await expect(card.getByText("Down for 12 min")).toBeVisible();
+  await expect(card.getByText("Can't reach")).toBeVisible();
+  await expect(card.getByRole("listitem")).toHaveCount(0);
+  await checkPage(page);
 });
 
 test("Devices: offline ones first, finding one blinks its light, and a restart asks first", async ({ page, api }) => {

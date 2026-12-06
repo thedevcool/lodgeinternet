@@ -57,6 +57,8 @@ interface OperatorStore {
   actions: string[];
   /** A code typed into search, waiting for the Codes page to look it up. Never put in the URL. */
   pendingCode: string | null;
+  /** A device tapped on Home's overview, waiting for the Devices page to open its sheet. */
+  pendingDevice: string | null;
 
   /** Ask the backend who is signed in. */
   check: () => Promise<void>;
@@ -73,6 +75,7 @@ interface OperatorStore {
   /** Home's dashboard brought each hostel's switches: keep them, in case one changed. */
   takeActions: (hostels: { id: string; actions: string[] }[]) => void;
   setPendingCode: (code: string | null) => void;
+  setPendingDevice: (mac: string | null) => void;
 }
 
 export const useOperatorStore = create<OperatorStore>((set, get) => {
@@ -85,6 +88,7 @@ export const useOperatorStore = create<OperatorStore>((set, get) => {
     hostelId: ALL_HOSTELS,
     actions: [],
     pendingCode: null,
+    pendingDevice: null,
 
     check: async () => {
       try {
@@ -122,7 +126,7 @@ export const useOperatorStore = create<OperatorStore>((set, get) => {
       }
     },
 
-    ended: () => set({ status: "signed-out", operator: null, actions: [], pendingCode: null }),
+    ended: () => set({ status: "signed-out", operator: null, actions: [], pendingCode: null, pendingDevice: null }),
 
     refresh: async () => {
       try {
@@ -161,5 +165,6 @@ export const useOperatorStore = create<OperatorStore>((set, get) => {
       set({ operator: { ...operator, hostels }, actions: actionsOf(hostels) });
     },
     setPendingCode: (code) => set({ pendingCode: code }),
+    setPendingDevice: (mac) => set({ pendingDevice: mac }),
   };
 });

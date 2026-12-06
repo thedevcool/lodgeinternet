@@ -111,6 +111,8 @@ const ACTIONS: Record<string, string> = {
   report_submitted: "sent a report",
   controller_down: "went down",
   controller_up: "came back up",
+  device_down: "went off",
+  device_up: "came back on",
   operator_invited: "invited an operator",
   invite_resent: "sent the invitation again",
   sign_in_link_sent: "sent a new sign-in link",
@@ -163,4 +165,34 @@ export function actionWords(entry: { action: string; target?: string | null; hos
   if (entry.target && entry.action === "report_submitted") parts.push(`“${entry.target}”`);
   if (entry.kind !== "outage" && entry.hostel) parts.push(`at ${entry.hostel}`);
   return parts.join(" ");
+}
+
+const DEVICE_KINDS: Record<string, string> = { access_point: "access point", router: "router", switch: "switch" };
+
+/**
+ * An outage entry as the owner would say it: who it happened to, and what.
+ * "Ayoni controller" / "came back after 12 min.", or for a device (the
+ * minute-by-minute watch, 2026-12-06) "Block C access point" / "went off.".
+ * How long it lasted comes from the backend's `detail` as it is.
+ */
+export function outageWords(entry: { action: string; target?: string | null; detail?: Record<string, unknown> | null }): {
+  who: string;
+  what: string;
+} {
+  const detail = entry.detail ?? {};
+  if (entry.action === "device_down" || entry.action === "device_up") {
+    const kind = typeof detail.kind === "string" ? (DEVICE_KINDS[detail.kind] ?? "device") : "device";
+    const name = entry.target ?? "A";
+    // "Main router" already says what it is: no "Main router router".
+    const who = name.toLowerCase().includes(kind) ? name : `${name} ${kind}`;
+    if (entry.action === "device_down") return { who, what: "went off." };
+    const seconds = typeof detail.offSeconds === "number" ? detail.offSeconds : null;
+    return { who, what: seconds !== null ? `came back on after ${durationWords(seconds)}.` : "came back on." };
+  }
+  const who = `${entry.target ?? "A"} controller`;
+  if (entry.action === "controller_up") {
+    const seconds = typeof detail.durationSeconds === "number" ? detail.durationSeconds : null;
+    return { who, what: seconds !== null ? `came back after ${durationWords(seconds)}.` : "came back up." };
+  }
+  return { who, what: "went down." };
 }

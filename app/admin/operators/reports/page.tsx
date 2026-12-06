@@ -15,7 +15,7 @@ import {
   type PeriodKey,
   type SelfReport,
 } from "@/lib/operations/admin";
-import { actionWords, durationWords, sinceWords, whenWords } from "@/lib/operations/format";
+import { actionWords, durationWords, outageWords, sinceWords, whenWords } from "@/lib/operations/format";
 
 /**
  * /admin/operators/reports: the record of what happened on the network,
@@ -269,14 +269,7 @@ type Kind = "" | "action" | "outage" | "admin" | "system";
 
 /** Who did it, and what, as the owner would say it. */
 function describe(entry: ActivityEntry): { who: string; what: string } {
-  if (entry.kind === "outage") {
-    const name = `${entry.target ?? "A"} controller`;
-    if (entry.action === "controller_up") {
-      const seconds = typeof entry.detail?.durationSeconds === "number" ? entry.detail.durationSeconds : null;
-      return { who: name, what: seconds !== null ? `came back after ${durationWords(seconds)}.` : "came back up." };
-    }
-    return { who: name, what: "went down." };
-  }
+  if (entry.kind === "outage") return outageWords(entry);
   if (entry.kind === "admin") return { who: entry.actor.replace(/^admin:/, ""), what: `${actionWords(entry)}.` };
   if (entry.kind === "system") return { who: "The system", what: `${actionWords(entry)}.` };
   const failed = entry.result === "failed" ? " It didn't work." : "";
@@ -287,6 +280,8 @@ const DOT: Record<string, string> = {
   failed: "bg-rose-500",
   controller_down: "bg-rose-600",
   controller_up: "bg-emerald-500",
+  device_down: "bg-amber-500",
+  device_up: "bg-emerald-500",
   ok: "bg-emerald-500",
   info: "bg-slate-400",
 };

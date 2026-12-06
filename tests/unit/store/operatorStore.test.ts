@@ -161,8 +161,11 @@ describe("the network switches", () => {
     backend.on("GET /api/operations/me", () => json({ success: true, operator: { ...TUNDE, hostels: [{ ...TUNDE.hostels[0], actions: ["ssid"] }] } }));
     const { store } = await loadStore();
     await store.getState().check();
+    store.getState().setPendingDevice("50-91-E3-0A-11-A1");
     store.getState().ended();
     expect(store.getState().actions).toEqual([]);
+    // A device tapped on Home doesn't wait for the next person to sign in.
+    expect(store.getState().pendingDevice).toBeNull();
   });
 });
 
