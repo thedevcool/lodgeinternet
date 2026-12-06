@@ -1,5 +1,5 @@
 {
-  "_about": "Operators and the Operations reports, for the stand-in API (e2e/mock-api.mjs). tunde looks after two hostels and has seen the welcome tour; aisha looks after one and hasn't; kemi is paused; emeka has an invitation waiting. Codes: one in use, one finished; anything else gets the flat 'This code doesn't exist'.",
+  "_about": "Operators and the Operations reports, for the stand-in API (e2e/mock-api.mjs). Operators are given controllers and look after every hostel on them: tunde has Unity (Unity Lodge and Harmony House) and has seen the welcome tour; aisha has Palm (Palm Court) and hasn't; kemi is paused; emeka has an invitation waiting for Palm. Codes: one in use, one finished; anything else gets the flat 'This code doesn't exist'.",
   "password": "Ops-e2e-pass-1",
   "hostels": [
     {
@@ -37,9 +37,8 @@
       "name": "Tunde Bakare",
       "email": "tunde.bakare@example.com",
       "status": "active",
-      "hostels": [
-        "hst_unity_lodge",
-        "hst_harmony"
+      "controllers": [
+        "ctl_unity"
       ],
       "guideSeen": true,
       "invitedAt": "2026-11-18T09:00:00Z",
@@ -52,8 +51,8 @@
       "name": "Aisha Musa",
       "email": "aisha.musa@example.com",
       "status": "active",
-      "hostels": [
-        "hst_palm_court"
+      "controllers": [
+        "ctl_palm"
       ],
       "guideSeen": false,
       "invitedAt": "2026-11-20T09:00:00Z",
@@ -66,8 +65,8 @@
       "name": "Kemi Adeyemi",
       "email": "kemi.adeyemi@example.com",
       "status": "suspended",
-      "hostels": [
-        "hst_unity_lodge"
+      "controllers": [
+        "ctl_unity"
       ],
       "guideSeen": true,
       "invitedAt": "2026-11-10T09:00:00Z",
@@ -80,8 +79,8 @@
       "name": "Emeka Obi",
       "email": "emeka.obi@example.com",
       "status": "invited",
-      "hostels": [
-        "hst_harmony"
+      "controllers": [
+        "ctl_palm"
       ],
       "guideSeen": false,
       "invitedAt": "2026-12-04T09:00:00Z",

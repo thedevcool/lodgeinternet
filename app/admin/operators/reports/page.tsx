@@ -371,11 +371,13 @@ function Activity({ operatorId }: { operatorId: string }) {
         </label>
         <select id="activity-hostel" value={hostel} onChange={(e) => setHostel(e.target.value)} className="glass-input sm:w-56">
           <option value="">All hostels</option>
-          {people?.hostels.map((h) => (
-            <option key={h.id} value={h.name}>
-              {h.name}
-            </option>
-          ))}
+          {people?.controllers
+            .flatMap((c) => c.hostels)
+            .map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
         </select>
       </div>
 

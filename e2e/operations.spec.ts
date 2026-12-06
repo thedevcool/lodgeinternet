@@ -23,7 +23,7 @@ const FINISHED = "99887766";
 test("an invited operator chooses a username and password, gets the tour once, and the link works only once", async ({ page }) => {
   await page.goto("/operations/accept?token=invite-emeka-1");
   await expect(page.getByRole("heading", { level: 1, name: "Welcome, Emeka" })).toBeVisible();
-  await expect(page.getByText("You've been added to look after Harmony House.")).toBeVisible();
+  await expect(page.getByText("You've been added to look after Palm Court.")).toBeVisible();
   await checkPage(page);
 
   await page.getByLabel("Username").fill("emeka");
@@ -40,7 +40,7 @@ test("an invited operator chooses a username and password, gets the tour once, a
   const tour = page.getByRole("dialog", { name: "Welcome to Lodge Operations" });
   await expect(tour).toBeVisible();
   await expect(tour.getByText("1 of 4")).toBeVisible();
-  await expect(tour.getByText("Everything for Harmony House lives here. The bar at the bottom has 3 places: Home, Codes and More.")).toBeVisible();
+  await expect(tour.getByText("Everything for Palm Court lives here. The bar at the bottom has 3 places: Home, Codes and More.")).toBeVisible();
   await checkPage(page);
   for (let i = 0; i < 3; i++) await tour.getByRole("button", { name: "Next" }).click();
   await tour.getByRole("button", { name: "Got it, let's go" }).click();

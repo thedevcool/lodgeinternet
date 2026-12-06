@@ -41,8 +41,9 @@ export type Scenario = {
   giveaway?: "none" | "open" | "ended" | "out-of-codes" | "everyone";
   /** Operations: "up" | "one-down" (Unity, 12 minutes ago) | "unchecked". */
   controllers?: "up" | "one-down" | "unchecked";
-  /** Operations' network actions: "off" (every switch off) | "on" (all four on for Unity). */
-  network?: "off" | "on";
+  /** Operations' network actions: "off" (every switch off) | "on" (all four on for Unity) |
+   * "big" (as "on", with Unity grown to 51 devices, 6 of them off). */
+  network?: "off" | "on" | "big";
   maintenance?: boolean;
   fail?: BrokenRoute[];
   /** Routes ("GET /api/hostels") whose answer waits for `release()`. */

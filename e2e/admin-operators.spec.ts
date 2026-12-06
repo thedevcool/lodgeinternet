@@ -31,16 +31,17 @@ test("the superadmin sees the figures and everyone, and invites a new operator",
   const send = invite.getByRole("button", { name: "Send invite" });
   await invite.getByLabel("Name").fill("Ifeoma Nwosu");
   await invite.getByLabel("Email address").fill("ifeoma.nwosu@example.com");
-  // No hostel picked yet: nothing to send.
+  // No controller picked yet: nothing to send. Each one shows the hostels that come with it.
   await expect(send).toBeDisabled();
-  await invite.getByLabel("Palm Court").check();
+  await expect(invite.getByText("Unity Lodge, Harmony House")).toBeVisible();
+  await invite.getByRole("checkbox", { name: /^Palm\b/ }).check();
   await checkPage(page);
   await send.click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("ifeoma.nwosu@example.com").first()).toBeVisible();
 
   const sent = (await api.state()).log.find((r) => r.path === "/api/admin/operators/invite");
-  expect(sent?.body).toEqual({ name: "Ifeoma Nwosu", email: "ifeoma.nwosu@example.com", hostels: ["hst_palm_court"] });
+  expect(sent?.body).toEqual({ name: "Ifeoma Nwosu", email: "ifeoma.nwosu@example.com", controllers: ["ctl_palm"] });
   expect(sent?.client).toBe("admin");
 });
 
@@ -50,7 +51,7 @@ test("pausing an operator asks first, and they can be restored", async ({ page, 
   await page.getByText("Tunde Bakare").first().click();
 
   const sheet = page.getByRole("dialog");
-  await expect(sheet.getByText("Unity Lodge, Harmony House")).toBeVisible();
+  await expect(sheet.getByText("Unity (Unity Lodge, Harmony House)")).toBeVisible();
   await checkPage(page);
   await sheet.getByRole("button", { name: "Pause…" }).click();
   await expect(sheet.getByText("Pause this operator?")).toBeVisible();
