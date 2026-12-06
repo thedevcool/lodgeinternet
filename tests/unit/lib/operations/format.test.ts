@@ -10,6 +10,7 @@ import {
   dataWords,
   durationWords,
   macTail,
+  outageWords,
   sentence,
   sinceStamp,
   sinceWords,
@@ -123,5 +124,28 @@ describe("what a log entry says", () => {
   it("falls back to plain words for an action it doesn't know yet", () => {
     expect(actionWords({ action: "ssid_renamed" })).toBe("ssid renamed");
     expect(sentence("looked up a code")).toBe("Looked up a code");
+  });
+});
+
+describe("outageWords", () => {
+  it("names a controller, and how long it was down when the backend says", () => {
+    expect(outageWords({ action: "controller_down", target: "Ayoni" })).toEqual({ who: "Ayoni controller", what: "went down." });
+    expect(outageWords({ action: "controller_up", target: "Ayoni", detail: { durationSeconds: 720 } })).toEqual({
+      who: "Ayoni controller",
+      what: "came back after 12 min.",
+    });
+    expect(outageWords({ action: "controller_up", target: "Ayoni", detail: {} }).what).toBe("came back up.");
+  });
+
+  it("names a device by its name and kind, never as a controller, and never says the kind twice", () => {
+    expect(outageWords({ action: "device_down", target: "Block C", detail: { kind: "access_point" } })).toEqual({
+      who: "Block C access point",
+      what: "went off.",
+    });
+    expect(outageWords({ action: "device_up", target: "Main router", detail: { kind: "router", offSeconds: 3900 } })).toEqual({
+      who: "Main router",
+      what: "came back on after 1 h 5 min.",
+    });
+    expect(outageWords({ action: "device_up", target: "Hall switch", detail: { kind: "switch" } }).what).toBe("came back on.");
   });
 });

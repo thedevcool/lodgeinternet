@@ -31,6 +31,9 @@ import { useOperatorStore } from "@/store/operatorStore";
  * drops for about two minutes. An offline device can't be restarted from
  * here (the controller can't reach it), so the sheet says to check its power
  * instead of offering a button that would fail.
+ *
+ * A device tapped on Home's overview arrives as the store's `pendingDevice`
+ * (never in the URL): its sheet opens once the list has loaded.
  */
 type Devices = { devices: NetworkDevice[] };
 
@@ -56,6 +59,15 @@ export default function DevicesPage() {
     hostel ? `/api/operations/hostels/${encodeURIComponent(hostel.id)}/devices` : null,
   );
   const [open, setOpen] = useState<NetworkDevice | null>(null);
+  const pendingDevice = useOperatorStore((s) => s.pendingDevice);
+  const setPendingDevice = useOperatorStore((s) => s.setPendingDevice);
+
+  useEffect(() => {
+    if (!pendingDevice || !data) return;
+    setPendingDevice(null);
+    const found = data.devices.find((device) => device.mac === pendingDevice);
+    if (found) setOpen(found);
+  }, [pendingDevice, data, setPendingDevice]);
 
   if (!operator) return null;
 

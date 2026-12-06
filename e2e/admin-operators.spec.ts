@@ -79,6 +79,9 @@ test("reports: outages by period, the activity log, and operators' reports marke
 
   await page.getByRole("button", { name: "Activity" }).click();
   await expect(page.getByText("came back after 4 min.")).toBeVisible();
+  // A device's entries name the device, not a controller.
+  await expect(page.getByText("came back on after 12 min.")).toBeVisible();
+  await expect(page.getByText("Block C access point", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("This log can't be edited or deleted", { exact: false })).toBeVisible();
   await checkPage(page);
 

@@ -301,6 +301,9 @@ function freshOperations(scenario) {
     log.unshift({ id: ++id, at: outage.startedAt, kind: "outage", actor: "system", operatorId: null, hostel: null, controllerId: outage.controllerId, action: "controller_down", target: outage.controllerName, result: "info", errorCode: null, detail: {} });
     log.unshift({ id: ++id, at: outage.endedAt, kind: "outage", actor: "system", operatorId: null, hostel: null, controllerId: outage.controllerId, action: "controller_up", target: outage.controllerName, result: "info", errorCode: null, detail: { durationSeconds: outage.durationSeconds } });
   }
+  // The device watch's entries (backend app/services/device_watch.py): an access point off and back.
+  log.unshift({ id: ++id, at: new Date(now - 40 * 60_000).toISOString(), kind: "outage", actor: "system", operatorId: null, hostel: null, controllerId: "ctl_unity", action: "device_down", target: "Block C", result: "info", errorCode: null, detail: { kind: "access_point", device: "··0A:03" } });
+  log.unshift({ id: ++id, at: new Date(now - 28 * 60_000).toISOString(), kind: "outage", actor: "system", operatorId: null, hostel: null, controllerId: "ctl_unity", action: "device_up", target: "Block C", result: "info", errorCode: null, detail: { kind: "access_point", device: "··0A:03", offSeconds: 720 } });
   const switches = Object.fromEntries(OPS.controllers.map((c) => [c.id, []]));
   if (scenario.network === "on") switches.ctl_unity = ["devices", "clients", "wan", "ssid"];
   const network = structuredClone(OPS.network.ctl_unity);
@@ -1298,6 +1301,24 @@ const routes = {
     ),
 
   // ── Operations: the network (backend/app/routers/operations_network.py) ──
+
+  "GET /api/operations/overview": ({ req, session }) =>
+    asOperator(req, session, (op) => {
+      const states = controllerStates(session);
+      const byController = new Map();
+      for (const hostel of opsHostels(op.hostels, session)) {
+        if (!hostel.actions.includes("devices")) continue;
+        const entry = byController.get(hostel.controllerId) ?? { id: hostel.controllerId, hostels: [], ...states[hostel.controllerId] };
+        entry.hostels.push({ id: hostel.id, name: hostel.name });
+        byController.set(hostel.controllerId, entry);
+      }
+      const controllers = [...byController.values()].map(({ checkedAt: _checked, ...entry }) => ({
+        ...entry,
+        devices: entry.state === "down" ? null : session.ops.network[entry.id].devices,
+        error: null,
+      }));
+      return answer(200, { success: true, controllers });
+    }),
   "GET /api/operations/hostels/:id/devices": ({ req, session, params }) =>
     asOperator(req, session, (op) => withNetwork(op, session, params.id, "devices", (_h, net) => answer(200, { success: true, devices: net.devices }))),
 

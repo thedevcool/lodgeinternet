@@ -11,9 +11,11 @@ import { GroupedList, ListRow } from "@/components/ui/GroupedList";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import HostelSwitcher from "@/components/operations/HostelSwitcher";
+import { OverviewCards, OverviewSkeleton } from "@/components/operations/Overview";
 import Tile from "@/components/operations/Tile";
-import { OpsError, opsJson, type Dashboard, type HostelCard } from "@/lib/operations/api";
+import { OpsError, opsJson, type Dashboard, type HostelCard, type Overview } from "@/lib/operations/api";
 import { actionWords, sentence, sinceStamp, sinceWords, todayWords, whenWords } from "@/lib/operations/format";
+import { overviewFor } from "@/lib/operations/overview";
 import { isEmpty, search } from "@/lib/operations/search";
 import { ALL_HOSTELS, useOperatorStore } from "@/store/operatorStore";
 
@@ -27,9 +29,11 @@ import { ALL_HOSTELS, useOperatorStore } from "@/store/operatorStore";
  * card is a real outage and the owner has already been told. The page
  * re-reads the dashboard every minute while it is open.
  *
- * Access points, people online, the internet line and data used join each
- * card once the network actions are live; until then the card shows the
- * controller's line only (P7).
+ * Where the `devices` switch is on for a hostel's controller, the Overview
+ * (components/operations/Overview.tsx, GET /api/operations/overview) shows
+ * that controller's devices as rings, and the hostel's plain card below is
+ * dropped: the overview already says whether it is up (owner, 2026-12-06).
+ * Hostels without the switch keep the plain card (P7).
  */
 const REFRESH_MS = 60_000;
 
@@ -43,7 +47,21 @@ export default function OperationsHome() {
   const setPendingCode = useOperatorStore((s) => s.setPendingCode);
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [overview, setOverview] = useState<Overview | null>(null);
+  const [overviewError, setOverviewError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+
+  const loadOverview = useCallback(async () => {
+    try {
+      setOverview(await opsJson<Overview>("/api/operations/overview"));
+      setOverviewError(null);
+    } catch (err) {
+      // A failed overview keeps the last one; the next minute's load tries again.
+      // A 401 is handled by the chrome.
+      if (err instanceof OpsError && err.status === 401) return;
+      setOverviewError(err instanceof OpsError ? err.message : "Something went wrong. Try again.");
+    }
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -51,12 +69,15 @@ export default function OperationsHome() {
       setData(answer);
       setError(null);
       takeActions(answer.hostels);
+      // The switch can be turned off while Home is open: then the overview goes.
+      if (answer.hostels.some((hostel) => hostel.actions.includes("devices"))) void loadOverview();
+      else setOverview(null);
     } catch (err) {
       // A 401 is handled by the chrome; anything else is shown with a retry.
       if (err instanceof OpsError && err.status === 401) return;
       setError(err instanceof OpsError ? err.message : "Something went wrong. Try again.");
     }
-  }, [takeActions]);
+  }, [takeActions, loadOverview]);
 
   useEffect(() => {
     void load();
@@ -92,7 +113,13 @@ export default function OperationsHome() {
       ) : !data ? (
         <HomeSkeleton />
       ) : (
-        <HomeBody data={data} hostelId={hostelId} />
+        <HomeBody
+          data={data}
+          overview={overview}
+          overviewError={overviewError}
+          hostelId={hostelId}
+          onRetryOverview={() => void loadOverview()}
+        />
       )}
     </Container>
   );
@@ -100,8 +127,31 @@ export default function OperationsHome() {
 
 // ── The dashboard ────────────────────────────────────────────────────────────
 
-function HomeBody({ data, hostelId }: { data: Dashboard; hostelId: string }) {
+function HomeBody({
+  data,
+  overview,
+  overviewError,
+  hostelId,
+  onRetryOverview,
+}: {
+  data: Dashboard;
+  overview: Overview | null;
+  overviewError: string | null;
+  hostelId: string;
+  onRetryOverview: () => void;
+}) {
   const cards = hostelId === ALL_HOSTELS ? data.hostels : data.hostels.filter((hostel) => hostel.id === hostelId);
+  // A hostel the overview shows is left out of the plain cards. Until the
+  // overview arrives, its `devices` switch says which ones it will show; after,
+  // the overview itself does, so a hostel it couldn't list keeps its card.
+  const covered = new Set(
+    overview
+      ? overview.controllers.flatMap((entry) => entry.hostels.map((hostel) => hostel.id))
+      : data.hostels.filter((card) => card.actions.includes("devices")).map((card) => card.id),
+  );
+  const inOverview = cards.filter((card) => covered.has(card.id));
+  const plainCards = cards.filter((card) => !covered.has(card.id));
+  const entries = overview ? overviewFor(overview.controllers, hostelId, ALL_HOSTELS) : [];
   if (data.hostels.length === 0) {
     return (
       <EmptyState
@@ -116,17 +166,37 @@ function HomeBody({ data, hostelId }: { data: Dashboard; hostelId: string }) {
     <div className="mt-5 space-y-7">
       <StatusLine cards={cards} />
 
-      <section aria-labelledby="your-hostels" className="space-y-3">
-        <div className="flex items-center justify-between gap-3 px-1">
-          <h2 id="your-hostels" className="ui-headline text-ink">
-            Your hostels
-          </h2>
-          <HostelSwitcher />
-        </div>
-        {cards.map((card) => (
-          <HostelHealth key={card.id} card={card} />
-        ))}
-      </section>
+      {inOverview.length > 0 && (
+        <section aria-labelledby="overview" className="space-y-3">
+          <div className="flex items-center justify-between gap-3 px-1">
+            <h2 id="overview" className="ui-headline text-ink">
+              Overview
+            </h2>
+            <HostelSwitcher />
+          </div>
+          {overview ? (
+            entries.length > 0 && <OverviewCards entries={entries} onRetry={onRetryOverview} />
+          ) : overviewError ? (
+            <ErrorState title="Couldn't load the overview" message={overviewError} onRetry={onRetryOverview} />
+          ) : (
+            <OverviewSkeleton />
+          )}
+        </section>
+      )}
+
+      {plainCards.length > 0 && (
+        <section aria-labelledby="your-hostels" className="space-y-3">
+          <div className="flex items-center justify-between gap-3 px-1">
+            <h2 id="your-hostels" className="ui-headline text-ink">
+              {inOverview.length > 0 ? "Your other hostels" : "Your hostels"}
+            </h2>
+            {inOverview.length === 0 && <HostelSwitcher />}
+          </div>
+          {plainCards.map((card) => (
+            <HostelHealth key={card.id} card={card} />
+          ))}
+        </section>
+      )}
 
       <GroupedList header="Quick actions">
         <ListRow href="/operations/codes" leading={<Tile className="bg-accent"><Ticket /></Tile>} title="Look up a code" />
