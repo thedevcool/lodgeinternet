@@ -6,7 +6,15 @@ import { ChevronRight, MessageSquareText, SlidersHorizontal, UserPlus } from "lu
 import ProtectedRoute from "@/components/admin/ProtectedRoute";
 import { AdminPage, EmptyState, GLASS_INPUT, Kpi, MobileCard, Modal, Panel, ResponsiveTable, type Column } from "@/components/admin/ui";
 import { clearAttentionCache } from "@/lib/adminNav";
-import { adminOps, type AdminOperator, type OperatorDetail, type OperatorStatus, type OperatorsList } from "@/lib/operations/admin";
+import {
+  adminOps,
+  scopeWords,
+  type AdminOperator,
+  type OperatorController,
+  type OperatorDetail,
+  type OperatorStatus,
+  type OperatorsList,
+} from "@/lib/operations/admin";
 import { actionWords, dayWords, sentence, whenWords } from "@/lib/operations/format";
 
 /**
@@ -16,8 +24,10 @@ import { actionWords, dayWords, sentence, whenWords } from "@/lib/operations/for
  *
  * - The figures at the top: operators by status, controllers down now,
  *   outages this week, unread reports and today's actions.
- * - "New operator" invites someone by email for the hostels picked. They
- *   choose a username and password from the link (/operations/accept).
+ * - "New operator" invites someone by email for the controllers picked: they
+ *   look after every hostel on those controllers, including hostels added
+ *   later (owner's call, 2026-12-06). They choose a username and password
+ *   from the link (/operations/accept).
  * - Tapping an operator opens their details: edit, a new sign-in link (also
  *   how a forgotten password is fixed), sign out everywhere, pause, restore,
  *   or withdraw an invitation nobody accepted.
@@ -87,7 +97,7 @@ export default function OperatorsPage() {
     },
     { key: "email", header: "Email", cell: (o) => <span className="break-all">{o.email}</span> },
     { key: "status", header: "Status", cell: (o) => <StatusChip status={o.status} /> },
-    { key: "hostels", header: "Hostels", cell: (o) => o.hostels.map((h) => h.name).join(", ") },
+    { key: "controllers", header: "Controllers (hostels)", cell: (o) => scopeWords(o.controllers) },
     { key: "seen", header: "Last seen", cell: (o) => seenWords(o) },
   ];
 
@@ -179,7 +189,7 @@ export default function OperatorsPage() {
                     title={o.name || o.username || "No name yet"}
                     subtitle={o.email}
                     aside={<StatusChip status={o.status} />}
-                    lines={[o.hostels.map((h) => h.name).join(", "), seenWords(o)]}
+                    lines={[scopeWords(o.controllers), seenWords(o)]}
                     onClick={() => setOpenId(o.id)}
                   />
                 )}
@@ -189,47 +199,53 @@ export default function OperatorsPage() {
         )}
 
         {inviting && data && (
-          <InviteModal hostels={data.hostels} onClose={() => setInviting(false)} onInvited={changed} />
+          <InviteModal controllers={data.controllers} onClose={() => setInviting(false)} onInvited={changed} />
         )}
         {openId !== null && data && (
-          <OperatorModal id={openId} hostels={data.hostels} onClose={() => setOpenId(null)} onChanged={changed} />
+          <OperatorModal id={openId} controllers={data.controllers} onClose={() => setOpenId(null)} onChanged={changed} />
         )}
       </AdminPage>
     </ProtectedRoute>
   );
 }
 
-// ── Picking hostels ──────────────────────────────────────────────────────────
+// ── Picking controllers ──────────────────────────────────────────────────────
 
-function HostelPicker({
-  hostels,
+function ControllerPicker({
+  controllers,
   picked,
   onChange,
 }: {
-  hostels: { id: string; name: string }[];
+  controllers: OperatorController[];
   picked: string[];
   onChange: (ids: string[]) => void;
 }) {
   return (
     <fieldset className="space-y-2">
-      <legend className="mb-2 text-sm font-semibold text-slate-800">Hostels they look after</legend>
+      <legend className="mb-1 text-sm font-semibold text-slate-800">Controllers they look after</legend>
+      <p className="mb-2 text-sm text-slate-500">They get every hostel on it, and any hostel added to it later.</p>
       <div className="max-h-64 space-y-2 overflow-y-auto">
-        {hostels.map((hostel) => {
-          const on = picked.includes(hostel.id);
+        {controllers.map((controller) => {
+          const on = picked.includes(controller.id);
           return (
             <label
-              key={hostel.id}
-              className={`flex min-h-[48px] cursor-pointer items-center gap-3 rounded-2xl border px-3 ${
+              key={controller.id}
+              className={`flex min-h-[48px] cursor-pointer items-center gap-3 rounded-2xl border px-3 py-2 ${
                 on ? "border-blue-300 bg-blue-50/80" : "border-slate-200 bg-white/70"
               }`}
             >
               <input
                 type="checkbox"
                 checked={on}
-                onChange={() => onChange(on ? picked.filter((id) => id !== hostel.id) : [...picked, hostel.id])}
-                className="h-5 w-5 accent-blue-600"
+                onChange={() => onChange(on ? picked.filter((id) => id !== controller.id) : [...picked, controller.id])}
+                className="h-5 w-5 shrink-0 accent-blue-600"
               />
-              <span className="text-sm text-slate-900">{hostel.name}</span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-slate-900">{controller.name}</span>
+                <span className="block text-xs text-slate-600">
+                  {controller.hostels.length ? controller.hostels.join(", ") : "No hostels on it yet"}
+                </span>
+              </span>
             </label>
           );
         })}
@@ -241,11 +257,11 @@ function HostelPicker({
 // ── Inviting ─────────────────────────────────────────────────────────────────
 
 function InviteModal({
-  hostels,
+  controllers,
   onClose,
   onInvited,
 }: {
-  hostels: { id: string; name: string }[];
+  controllers: OperatorController[];
   onClose: () => void;
   onInvited: () => void;
 }) {
@@ -263,7 +279,7 @@ function InviteModal({
     try {
       const answer = await adminOps<{ emailSent: boolean }>("/api/admin/operators/invite", {
         method: "POST",
-        body: JSON.stringify({ name: name.trim(), email: email.trim(), hostels: picked }),
+        body: JSON.stringify({ name: name.trim(), email: email.trim(), controllers: picked }),
       });
       onInvited();
       if (answer.emailSent) onClose();
@@ -308,7 +324,7 @@ function InviteModal({
             required
           />
         </label>
-        <HostelPicker hostels={hostels} picked={picked} onChange={setPicked} />
+        <ControllerPicker controllers={controllers} picked={picked} onChange={setPicked} />
         <p className="text-sm text-slate-500">
           They&apos;ll get an email with a link to choose a username and password. The link works once and lasts 3 days.
         </p>
@@ -351,12 +367,12 @@ const CONFIRM: Record<Exclude<Confirming, null>, { title: string; text: string; 
 
 function OperatorModal({
   id,
-  hostels,
+  controllers,
   onClose,
   onChanged,
 }: {
   id: number;
-  hostels: { id: string; name: string }[];
+  controllers: OperatorController[];
   onClose: () => void;
   onChanged: () => void;
 }) {
@@ -407,7 +423,7 @@ function OperatorModal({
       ) : editing ? (
         <EditForm
           operator={operator}
-          hostels={hostels}
+          controllers={controllers}
           onCancel={() => setEditing(false)}
           onSaved={async () => {
             setEditing(false);
@@ -447,8 +463,8 @@ function OperatorModal({
 
           <dl className="grid grid-cols-2 gap-3 rounded-2xl bg-white/60 p-4 text-sm">
             <div className="col-span-2">
-              <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-slate-500">Hostels</dt>
-              <dd className="text-slate-900">{operator.hostels.map((h) => h.name).join(", ")}</dd>
+              <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-slate-500">Controllers (hostels)</dt>
+              <dd className="text-slate-900">{scopeWords(operator.controllers)}</dd>
             </div>
             <div>
               <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-slate-500">Joined</dt>
@@ -469,7 +485,7 @@ function OperatorModal({
 
           <div className="flex flex-col gap-2">
             <button type="button" className="glass-button justify-start" onClick={() => setEditing(true)}>
-              Edit name, email or hostels
+              Edit name, email or controllers
             </button>
             <Link href={`/admin/operators/reports?tab=activity&operatorId=${operator.id}`} className="glass-button justify-start">
               See what they&apos;ve done
@@ -518,7 +534,7 @@ function OperatorModal({
           </div>
 
           <p className="text-sm text-slate-500">
-            Changing their hostels or pausing them signs them out straight away. A new sign-in link lets them choose a new
+            Changing their controllers or pausing them signs them out straight away. A new sign-in link lets them choose a new
             password and keeps their username.
           </p>
 
@@ -543,18 +559,18 @@ function OperatorModal({
 
 function EditForm({
   operator,
-  hostels,
+  controllers,
   onCancel,
   onSaved,
 }: {
   operator: AdminOperator;
-  hostels: { id: string; name: string }[];
+  controllers: OperatorController[];
   onCancel: () => void;
   onSaved: () => void;
 }) {
   const [name, setName] = useState(operator.name);
   const [email, setEmail] = useState(operator.email);
-  const [picked, setPicked] = useState(operator.hostels.map((h) => h.id));
+  const [picked, setPicked] = useState(operator.controllers.map((c) => c.id));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -565,7 +581,7 @@ function EditForm({
     try {
       await adminOps(`/api/admin/operators/${operator.id}`, {
         method: "PATCH",
-        body: JSON.stringify({ name: name.trim(), email: email.trim(), hostels: picked }),
+        body: JSON.stringify({ name: name.trim(), email: email.trim(), controllers: picked }),
       });
       onSaved();
     } catch (err) {
@@ -584,7 +600,7 @@ function EditForm({
         <span className="text-sm font-semibold text-slate-800">Email address</span>
         <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={`${GLASS_INPUT} w-full`} autoCapitalize="none" />
       </label>
-      <HostelPicker hostels={hostels} picked={picked} onChange={setPicked} />
+      <ControllerPicker controllers={controllers} picked={picked} onChange={setPicked} />
       {error && <p className="text-sm text-rose-600" role="alert">{error}</p>}
       <div className="flex flex-col gap-2 sm:flex-row">
         <button type="submit" className="glass-primary" disabled={busy || picked.length === 0 || !email.trim()}>

@@ -7,6 +7,10 @@
 
 import { adminFetch } from "@/lib/apiClient";
 
+/** A controller an operator can be given, with the names of the hostels on it:
+ * the operator looks after all of them (backend migration 0023). */
+export type OperatorController = { id: string; name: string; hostels: string[] };
+
 /** As the superadmin should read it: an invitation past its 3 days is "inviteExpired". */
 export type OperatorStatus = "invited" | "inviteExpired" | "active" | "suspended";
 
@@ -16,7 +20,7 @@ export type AdminOperator = {
   name: string;
   username: string | null;
   status: OperatorStatus;
-  hostels: { id: string; name: string }[];
+  controllers: OperatorController[];
   invitedAt: string | null;
   invitedBy: string | null;
   inviteExpiresAt: string | null;
@@ -39,8 +43,17 @@ export type OperatorKpis = {
 export type OperatorsList = {
   operators: AdminOperator[];
   kpis: OperatorKpis;
-  hostels: { id: string; name: string }[];
+  /** Every controller, for the picker. */
+  controllers: OperatorController[];
 };
+
+/** "Ayoni (Ayoni, Olanla) · Sam (Sam Hostel)": an operator's controllers and
+ * the hostels that come with them. */
+export function scopeWords(controllers: OperatorController[]): string {
+  return controllers
+    .map((c) => (c.hostels.length ? `${c.name} (${c.hostels.join(", ")})` : `${c.name} (no hostels yet)`))
+    .join(" · ");
+}
 
 export type ActivityEntry = {
   id: number;

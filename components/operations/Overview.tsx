@@ -7,10 +7,14 @@
  *
  * - The big ring has a segment per device: access points, a gap, then the
  *   router and switches in grey. An offline one is orange and thicker, and
- *   gets its own line under the ring that opens its sheet on Devices.
+ *   gets its own line under the ring that opens its sheet on Devices: up to
+ *   three, then one "more offline" line that opens Devices.
  * - Beside it: access points on, router and switches on, people on Wi-Fi.
- * - Underneath, a small ring per access point: the number is the people on
- *   it, and the ring fills with how busy it is next to the busiest one.
+ * - Underneath, a small ring per access point, up to eight (offline first,
+ *   then busiest): the number is the people on it, and the ring fills with
+ *   how busy it is next to the busiest one. "All N devices" opens the rest.
+ *   One controller can have 51 devices: a line or tile for each buried the
+ *   card (owner's call, 2026-12-06).
  *
  * Two or more controllers sit side by side and are swiped. A controller that
  * is down shows a dashed grey ring and no figures: never old numbers as if
@@ -28,7 +32,7 @@ import { Skeleton } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import type { NetworkDevice, OverviewController } from "@/lib/operations/api";
 import { sinceStamp, sinceWords } from "@/lib/operations/format";
-import { apTiles, overviewCounts, overviewTitle, ringSegments } from "@/lib/operations/overview";
+import { homeTiles, offlineLines, overviewCounts, overviewTitle, ringSegments } from "@/lib/operations/overview";
 import { useOperatorStore } from "@/store/operatorStore";
 
 const SIZE = 148;
@@ -189,8 +193,9 @@ function Devices({
   onOpen: (mac: string | null) => void;
 }) {
   const counts = overviewCounts(devices);
-  const offline = devices.filter((d) => !d.online);
-  const tiles = apTiles(devices);
+  const offline = offlineLines(devices);
+  const offlineCount = offline.shown.length + offline.more;
+  const { tiles, more: tilesLeft } = homeTiles(devices);
 
   return (
     <>
@@ -204,8 +209,8 @@ function Devices({
             <span className="text-[22px] font-bold leading-[26px] tracking-[-0.4px] text-ink min-[380px]:text-[26px] min-[380px]:leading-[30px]">
               {counts.online} of {counts.total}
             </span>{" "}
-            <span className={cx("ui-caption font-semibold", offline.length ? "text-warning-ink" : "text-ink-2")}>
-              {offline.length ? `${offline.length} offline` : "devices on"}
+            <span className={cx("ui-caption font-semibold", offlineCount ? "text-warning-ink" : "text-ink-2")}>
+              {offlineCount ? `${offlineCount} offline` : "devices on"}
             </span>
             <span className="sr-only">. Open Devices.</span>
           </span>
@@ -221,7 +226,7 @@ function Devices({
         </dl>
       </div>
 
-      {offline.map((device) => (
+      {offline.shown.map((device) => (
         <button
           key={device.mac}
           type="button"
@@ -241,13 +246,27 @@ function Devices({
           </span>
         </button>
       ))}
+      {offline.more > 0 && (
+        <button
+          type="button"
+          onClick={() => onOpen(null)}
+          className="flex min-h-[44px] w-full items-center gap-3 rounded-[14px] bg-warning/10 px-3 py-2.5 text-left"
+        >
+          <span className="min-w-0 flex-1 text-[15px] font-semibold text-ink">{offline.more} more offline</span>
+          <span className="ui-subhead flex items-center gap-0.5 font-semibold text-accent-ink">
+            See all <ChevronRight className="h-4 w-4" strokeWidth={2.4} />
+          </span>
+        </button>
+      )}
 
       {tiles.length > 0 && (
         <div className="space-y-1.5 border-t border-hairline pt-3">
           <div className="flex items-center justify-between gap-2">
-            <h4 className="ui-footnote font-semibold text-ink-2">Access points · people on each</h4>
-            <button type="button" onClick={() => onOpen(null)} className="ui-footnote min-h-[44px] font-semibold text-accent-ink">
-              All devices
+            <h4 className="ui-footnote font-semibold text-ink-2">
+              {tilesLeft ? `${tiles.length} of ${counts.aps.total} access points` : "Access points"} · people on each
+            </h4>
+            <button type="button" onClick={() => onOpen(null)} className="ui-footnote min-h-[44px] shrink-0 font-semibold text-accent-ink">
+              All {counts.total} devices
             </button>
           </div>
           <ul className="grid grid-cols-4 gap-x-1.5 gap-y-1">

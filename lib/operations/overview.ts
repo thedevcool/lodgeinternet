@@ -8,6 +8,11 @@
  * The small rings, one per access point, fill with how busy each one is next
  * to the busiest one on the same controller (the owner's pick, 2026-12-06).
  *
+ * Home shows at most `OFFLINE_LINES` offline devices and `AP_TILES` small
+ * rings, then says how many more there are: one controller can have 51
+ * devices, and a line or tile for each buried the card (owner's call,
+ * 2026-12-06). The Devices tab has them all.
+ *
  * Nothing here is a price or a rule: it only arranges what the backend sent.
  */
 import type { NetworkDevice, OverviewController } from "./api";
@@ -20,6 +25,11 @@ export type Segment = {
 };
 
 export type ApTile = { device: NetworkDevice; people: number; share: number };
+
+/** Offline devices given a line each under the ring, at most. */
+export const OFFLINE_LINES = 3;
+/** Small access-point rings on Home, at most: two rows of four. */
+export const AP_TILES = 8;
 
 // ── Order ────────────────────────────────────────────────────────────────────
 
@@ -73,6 +83,23 @@ export function apTiles(devices: NetworkDevice[]): ApTile[] {
     const people = device.people ?? 0;
     return { device, people, share: device.online && busiest > 0 ? people / busiest : 0 };
   });
+}
+
+/** The small rings Home shows (offline first, then busiest), and how many
+ * access points are left out. */
+export function homeTiles(devices: NetworkDevice[]): { tiles: ApTile[]; more: number } {
+  const tiles = apTiles(devices);
+  return { tiles: tiles.slice(0, AP_TILES), more: Math.max(0, tiles.length - AP_TILES) };
+}
+
+// ── The offline lines ────────────────────────────────────────────────────────
+
+/** The offline devices that get a line under the ring, and how many more are
+ * offline. The router and switches come first: with one of them off, a whole
+ * block or the whole hostel is off, not one access point's corner. */
+export function offlineLines(devices: NetworkDevice[]): { shown: NetworkDevice[]; more: number } {
+  const offline = [...coreDevices(devices), ...accessPoints(devices)].filter((d) => !d.online);
+  return { shown: offline.slice(0, OFFLINE_LINES), more: Math.max(0, offline.length - OFFLINE_LINES) };
 }
 
 // ── The figures beside the ring ──────────────────────────────────────────────

@@ -17,8 +17,10 @@ import { adminOps } from "@/lib/operations/admin";
  * on for the others once it works there. A switch that is off shows nothing
  * in the operators' console: no tab, no button, no guide step.
  *
- * Only controllers that can take network actions are listed (the self-hosted
- * ones). Each change is saved at once and written to the activity log.
+ * Only controllers we can reach are listed: on-site (self-hosted) ones, and
+ * online (Omada Cloud) ones with an entry in the backend's OMADA_CONTROLLERS.
+ * An online controller offers Devices and People only (owner's call,
+ * 2026-12-06). Each change is saved at once and written to the activity log.
  */
 type Switch = "devices" | "clients" | "wan" | "ssid";
 
@@ -98,7 +100,7 @@ function NetworkActions() {
       ) : data.controllers.length === 0 ? (
         <Panel>
           <EmptyState title="No controller can take network actions yet">
-            <p>Network actions work on controllers reached through the self-hosted controller. None is set up that way.</p>
+            <p>None of the controllers has a working connection here yet. Check each one&apos;s connection on the Controllers page.</p>
           </EmptyState>
         </Panel>
       ) : (
@@ -108,8 +110,8 @@ function NetworkActions() {
           ))}
           {data.notAvailable > 0 && (
             <p className="px-1 text-sm text-slate-500">
-              {data.notAvailable} controller{data.notAvailable === 1 ? " is" : "s are"} reached through Omada Cloud and can&apos;t take
-              network actions, so {data.notAvailable === 1 ? "it isn't" : "they aren't"} listed.
+              {data.notAvailable} controller{data.notAvailable === 1 ? " has" : "s have"} no working connection here, so{" "}
+              {data.notAvailable === 1 ? "it isn't" : "they aren't"} listed.
             </p>
           )}
         </>
@@ -121,6 +123,8 @@ function NetworkActions() {
 function ControllerPanel({ controller, onSaved }: { controller: ControllerSwitches; onSaved: (c: ControllerSwitches) => void }) {
   const [saving, setSaving] = useState<Switch | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // An online controller offers Devices and People only (backend omada_ops.SUPPORTED).
+  const missing = SWITCHES.filter((s) => !controller.supported.includes(s.key));
 
   const flip = async (key: Switch) => {
     const on = controller.on.includes(key) ? controller.on.filter((k) => k !== key) : [...controller.on, key];
@@ -173,6 +177,11 @@ function ControllerPanel({ controller, onSaved }: { controller: ControllerSwitch
           );
         })}
       </ul>
+      {missing.length > 0 && (
+        <p className="px-5 pb-4 text-sm text-slate-500">
+          Not available on online controllers yet: {missing.map((s) => s.title).join(" and ")}.
+        </p>
+      )}
       {error && (
         <p role="alert" className="px-5 pb-4 text-sm font-medium text-red-700">
           {error}

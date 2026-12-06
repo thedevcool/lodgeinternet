@@ -5,8 +5,9 @@
  * checks (no sideways scroll, 44 px tap targets, the accessibility scan).
  *
  * The `network` scenario turns all four switches on for Unity, the stand-in's
- * self-hosted controller (tunde's two hostels). Palm (aisha's hostel) is on
- * the cloud and never has any. The data is e2e/fixtures/operations.json
+ * self-hosted controller (tunde's two hostels). Palm (aisha's hostel) is an
+ * online (cloud) controller: it can only ever have Devices and People, and
+ * starts with none. The data is e2e/fixtures/operations.json
  * `network`. The rules tested here: nothing shows while a switch is off;
  * everything that cuts people off asks first and names what it will do; and
  * the Wi-Fi password still can't be changed.
@@ -57,6 +58,25 @@ test("Home's overview: one ring for the controller, a small ring per access poin
   await page.goto("/operations");
   await page.getByRole("button", { name: /Block C access point.*Offline for 18 min/ }).click();
   await expect(page.getByRole("dialog", { name: "Block C" })).toBeVisible();
+});
+
+test("Home's overview of a 51-device controller stays short: 3 offline lines, 8 small rings, then see all", async ({ page, api }) => {
+  await api.scenario({ network: "big" });
+  await api.signInOperator("tunde");
+  await page.goto("/operations");
+
+  const card = page.getByRole("article", { name: "Unity Lodge · Harmony House" });
+  await expect(card.getByRole("button", { name: /^Devices online at Unity Lodge · Harmony House: 45 of 51 6 offline/ })).toBeVisible();
+  await expect(card.getByRole("button", { name: /access point.*Offline for/ })).toHaveCount(3);
+  await expect(card.getByRole("listitem")).toHaveCount(8);
+  await expect(card.getByText("8 of 49 access points · people on each")).toBeVisible();
+  await checkPage(page);
+
+  await card.getByRole("button", { name: /3 more offline/ }).click();
+  await expect(page).toHaveURL(/\/operations\/devices$/);
+  await page.goto("/operations");
+  await page.getByRole("button", { name: "All 51 devices" }).click();
+  await expect(page).toHaveURL(/\/operations\/devices$/);
 });
 
 test("Home's overview never shows old numbers for a controller that is down", async ({ page, api }) => {
@@ -195,7 +215,7 @@ test("Wi-Fi and internet: turning a network off asks first, on doesn't, and the 
 });
 
 test("a hostel whose controller has no switches on shows none of it", async ({ page, api }) => {
-  // Palm is on the cloud: nothing can be switched on for it.
+  // Palm's switches are all off.
   await api.scenario({ network: "on" });
   await api.signInOperator("aisha");
   await page.goto("/operations/more");
@@ -213,10 +233,13 @@ test("the superadmin turns a switch on for one controller, and the operator sees
 
   await expect(page.getByRole("heading", { level: 1, name: "Network actions" })).toBeVisible();
   await expect(page.getByText("Unity Lodge · Harmony House")).toBeVisible();
-  await expect(page.getByText("1 controller is reached through Omada Cloud")).toBeVisible();
   for (const name of ["Devices", "People", "Internet line", "Wi-Fi networks"]) {
     await expect(page.getByRole("switch", { name: `${name} for Unity` })).toHaveAttribute("aria-checked", "false");
   }
+  // Palm is online (Omada Cloud): Devices and People only.
+  await expect(page.getByRole("switch", { name: /for Palm$/ })).toHaveCount(2);
+  await expect(page.getByRole("switch", { name: "People for Palm" })).toHaveAttribute("aria-checked", "false");
+  await expect(page.getByText("Not available on online controllers yet: Internet line and Wi-Fi networks.")).toBeVisible();
   await checkPage(page);
 
   await page.getByRole("switch", { name: "Devices for Unity" }).click();
