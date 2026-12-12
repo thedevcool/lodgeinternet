@@ -19,6 +19,10 @@ const securityHeaders = [
 ];
 
 const nextConfig = {
+  // Self-hosted on the VPS (2026-12-12): build a small standalone server
+  // (node server.js, only the packages it needs) instead of the whole
+  // node_modules. Dockerfile.web copies .next/standalone and .next/static.
+  output: "standalone",
   // The short addresses people (and app stores, and Meta's WhatsApp review)
   // expect for the legal pages.
   async redirects() {

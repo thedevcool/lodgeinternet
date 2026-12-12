@@ -1,0 +1,43 @@
+# The website, self-hosted on the VPS next to the API (2026-12-12).
+#
+# Built on the devbox, never on the VPS: `next build` needs about 1.5 GB of
+# memory and the VPS has 1.6 GB in total. The VPS only runs the result, a
+# standalone Node server of roughly 150-250 MB, behind Caddy.
+#
+# NEXT_PUBLIC_* values are baked into the browser code at build time, so they
+# are build arguments, not runtime settings. They are all public values.
+
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY . .
+ARG NEXT_PUBLIC_API_BASE_URL=https://api.lodgeinternet.com
+ARG NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY
+ARG NEXT_PUBLIC_WHATSAPP_NUMBER
+ARG NEXT_PUBLIC_WHATSAPP_URL
+ARG NEXT_PUBLIC_TELEGRAM_BOT_USERNAME=lodgeinternetBot
+ARG NEXT_PUBLIC_TELEGRAM_URL
+ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL \
+    NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY=$NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY \
+    NEXT_PUBLIC_WHATSAPP_NUMBER=$NEXT_PUBLIC_WHATSAPP_NUMBER \
+    NEXT_PUBLIC_WHATSAPP_URL=$NEXT_PUBLIC_WHATSAPP_URL \
+    NEXT_PUBLIC_TELEGRAM_BOT_USERNAME=$NEXT_PUBLIC_TELEGRAM_BOT_USERNAME \
+    NEXT_PUBLIC_TELEGRAM_URL=$NEXT_PUBLIC_TELEGRAM_URL \
+    NEXT_TELEMETRY_DISABLED=1
+RUN npm run build
+
+FROM node:22-alpine
+WORKDIR /app
+# The memory cap keeps the site from crowding the API and Postgres on the VPS;
+# docker run also sets a hard --memory limit.
+ENV NODE_ENV=production \
+    PORT=3000 \
+    HOSTNAME=0.0.0.0 \
+    NODE_OPTIONS=--max-old-space-size=256 \
+    NEXT_TELEMETRY_DISABLED=1
+COPY --from=build --chown=node:node /app/.next/standalone ./
+COPY --from=build --chown=node:node /app/.next/static ./.next/static
+USER node
+EXPOSE 3000
+CMD ["node", "server.js"]
