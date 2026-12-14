@@ -222,7 +222,7 @@ interface ReserveState {
 }
 
 /** Row-list page size sent as `?limit=` to `/api/admin/transactions`. Caps
- * the Firestore query itself (confirmed live: a capped query is fast even
+ * the database query itself (confirmed live: a capped query is fast even
  * against a large, growing ledger; an unbounded one isn't) — the summary
  * cards, Revenue by Hostel/Controller, and the "showing N of TOTAL" note all
  * still reflect the FULL filtered set regardless, per the backend response. */
@@ -391,7 +391,7 @@ export default function AdminTransactionsPage() {
    * Whether a row's hostel is one this admin may see.
    *
    * The backend has already scoped every response — `list_transactions`
-   * narrows the Firestore query itself to `admin.hostels`, and that is the
+   * narrows the database query itself to `admin.hostels`, and that is the
    * check that actually enforces anything, since nothing in the browser can
    * be trusted to. What follows is a second, belt-and-braces pass.
    *
@@ -473,7 +473,7 @@ export default function AdminTransactionsPage() {
   // sent to the backend (it does the filtering; see fetchTransactions), so
   // changing any of them re-fetches. `searchTerm` stays client-side only,
   // refining whatever page is currently loaded — pushing free-text search to
-  // Firestore isn't practical, and it doesn't need to be: it's a "find one
+  // the database isn't practical, and it doesn't need to be: it's a "find one
   // thing on this page" tool, not a ledger-wide query.
   const [searchTerm, setSearchTerm] = useState("");
   const [filterHostel, setFilterHostel] = useState("all");
@@ -878,7 +878,7 @@ export default function AdminTransactionsPage() {
     try {
       // The backend does the filtering now (hostel/controller/plan type/
       // payment source/date), so it only ever has to stream what's actually
-      // relevant — and `limit` caps the row list at the Firestore query
+      // relevant — and `limit` caps the row list at the database query
       // level, which is what keeps this fast even against a growing ledger.
       const res = await adminFetch(
         `/api/admin/transactions${buildTransactionsQuery({ cursor: opts.cursor })}`,
