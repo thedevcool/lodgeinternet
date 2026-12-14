@@ -1128,6 +1128,37 @@ const routes = {
 
   "POST /api/admin/logout": () => answer(200, { success: true }, [clearCookie("lodge_admin")]),
 
+  // ── Admin › Transactions, as a partner sees it (admin_transactions.py) ────
+  // The split rates every admin's transactions page reads (admin_splits.py's defaults).
+  "GET /api/admin/split-config": ({ req }) =>
+    signedInAdmin(req)
+      ? answer(200, { maintenancePct: 10, paystackPct: 1.5 })
+      : apiError(401, "Your session has expired. Please sign in again."),
+
+  // Only the partner view is stood in: their own sales, each with their share
+  // and never the gross amount or the customer. dateFrom/dateTo are whole days,
+  // inclusive, as the backend reads them.
+  "GET /api/admin/transactions": ({ req, query }) => {
+    const admin = signedInAdmin(req);
+    if (!admin) return apiError(401, "Your session has expired. Please sign in again.");
+    if (!admin.isPartner) return apiError(404, "The stand-in has only the partner view of transactions.");
+    const from = query.get("dateFrom") ?? "";
+    const to = query.get("dateTo") ?? "";
+    const rows = partnerSales().filter((sale) => {
+      const day = sale.purchasedAt.slice(0, 10);
+      return (!from || day >= from) && (!to || day <= to);
+    });
+    return answer(200, {
+      dataPurchases: rows,
+      tvPurchases: [],
+      partnerView: true,
+      totalMatching: rows.length,
+      hasMore: false,
+      nextCursor: null,
+      totalPartnerShare: rows.reduce((sum, sale) => sum + sale.partnerShare, 0),
+    });
+  },
+
   "GET /api/admin/blog": ({ req, session }) =>
     asSuperAdmin(req, () =>
       answer(200, {
@@ -1642,6 +1673,24 @@ function payOrder(session, order, plan) {
   if (held) held.claimed = true;
 }
 
+/** bisi's sales at Unity Lodge: two last month and one this month, dated from
+ * today so the month filter always has something on both sides. Midday UTC,
+ * which is the same date in Lagos. */
+function partnerSales() {
+  const now = new Date();
+  const day = (monthsBack, date) =>
+    new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - monthsBack, date, 12)).toISOString();
+  const sale = (id, planName, purchasedAt, partnerShare) => ({
+    id, planId: "plan_20gb", planName, planType: "device", hostel: "Unity Lodge",
+    purchasedAt, price: 0, partnerShare,
+  });
+  return [
+    sale("sale_this_month", "20GB · 30 days", day(0, 1), 1500),
+    sale("sale_last_month_2", "10GB · 14 days", day(1, 20), 800),
+    sale("sale_last_month_1", "20GB · 30 days", day(1, 10), 1200),
+  ];
+}
+
 function adminSession(admin) {
   return {
     success: true,
@@ -1650,8 +1699,8 @@ function adminSession(admin) {
     isSuperAdmin: admin.isSuperAdmin,
     modulePermissions: admin.modulePermissions,
     hostels: admin.hostels,
-    isPartner: false,
-    partnerSplitPercent: 0,
+    isPartner: admin.isPartner ?? false,
+    partnerSplitPercent: admin.partnerSplitPercent ?? 0,
     partnerSplitMode: "whole",
     partnerHostelSplits: {},
   };

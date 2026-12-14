@@ -19,7 +19,7 @@ import operations from "../fixtures/operations.json";
 export const API = "http://localhost:4010";
 
 export type CustomerKey = keyof typeof customers.customers;
-export type AdminKey = "ifeoma" | "segun";
+export type AdminKey = "ifeoma" | "segun" | "bisi";
 /** Operators in e2e/fixtures/operations.json, by username. */
 export type OperatorKey = "tunde" | "aisha";
 
@@ -126,6 +126,8 @@ export class StandIn {
       modulePermissions: admin.modulePermissions,
       hostels: admin.hostels,
       isSuperAdmin: admin.isSuperAdmin,
+      isPartner: "isPartner" in admin ? admin.isPartner : false,
+      partnerSplitPercent: "partnerSplitPercent" in admin ? admin.partnerSplitPercent : 0,
     };
     await this.context.addInitScript(
       ([keys, saved]) => {

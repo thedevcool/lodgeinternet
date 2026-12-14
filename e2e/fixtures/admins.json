@@ -1,8 +1,9 @@
 {
-  "_about": "Admin sign-ins for the blog review desk. ifeoma is the superadmin (the only one who may review posts); segun is an ordinary admin, used to prove he is refused.",
+  "_about": "Admin sign-ins for the blog review desk. ifeoma is the superadmin (the only one who may review posts); segun is an ordinary admin, used to prove he is refused. bisi is a read-only partner on Unity Lodge, for My Transactions.",
   "password": "Review-e2e-1",
   "admins": {
     "ifeoma": { "username": "ifeoma", "isSuperAdmin": true, "modulePermissions": [], "hostels": [] },
-    "segun": { "username": "segun", "isSuperAdmin": false, "modulePermissions": [{ "module": "data-codes", "permission": "read" }], "hostels": ["hst_unity_lodge"] }
+    "segun": { "username": "segun", "isSuperAdmin": false, "modulePermissions": [{ "module": "data-codes", "permission": "read" }], "hostels": ["hst_unity_lodge"] },
+    "bisi": { "username": "bisi", "isSuperAdmin": false, "isPartner": true, "partnerSplitPercent": 40, "modulePermissions": [{ "module": "transactions", "permission": "read" }], "hostels": ["hst_unity_lodge"] }
   }
 }
