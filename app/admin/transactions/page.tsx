@@ -1,5 +1,6 @@
 "use client";
 import { adminFetch } from "@/lib/apiClient";
+import { monthCovered, monthRange, recentMonths } from "@/lib/months";
 
 import React, { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { useAuthStore } from "@/store/authStore";
@@ -2344,7 +2345,11 @@ export default function AdminTransactionsPage() {
                       className={`${GLASS_INPUT} pl-11`}
                     />
                   </div>
-                  <select value={filterHostel} onChange={(e) => setFilterHostel(e.target.value)} className={GLASS_INPUT}>
+                  <select
+                    value={filterHostel}
+                    onChange={(e) => setFilterHostel(e.target.value)}
+                    className={GLASS_INPUT}
+                    aria-label="Filter transactions by hostel">
                     <option value="all">All Hostels</option>
                     {knownHostels.map((h) => (
                       <option key={h} value={h}>
@@ -2353,7 +2358,11 @@ export default function AdminTransactionsPage() {
                     ))}
                   </select>
                   {!isPartner && (
-                    <select value={controllerFilter} onChange={(e) => setControllerFilter(e.target.value)} className={GLASS_INPUT}>
+                    <select
+                      value={controllerFilter}
+                      onChange={(e) => setControllerFilter(e.target.value)}
+                      className={GLASS_INPUT}
+                      aria-label="Filter transactions by controller">
                       <option value="all">All Controllers</option>
                       {byController.map((row) => (
                         <option key={row.controllerId} value={row.controllerId}>
@@ -2365,7 +2374,8 @@ export default function AdminTransactionsPage() {
                   <select
                     value={filterPlanType}
                     onChange={(e) => setFilterPlanType(e.target.value as typeof filterPlanType)}
-                    className={GLASS_INPUT}>
+                    className={GLASS_INPUT}
+                    aria-label="Filter transactions by plan type">
                     <option value="all">All Plan Types</option>
                     <option value="device">Device Plan</option>
                     <option value="tv">TV Plan</option>
@@ -2374,10 +2384,31 @@ export default function AdminTransactionsPage() {
                   <select
                     value={filterPaymentSource}
                     onChange={(e) => setFilterPaymentSource(e.target.value as typeof filterPaymentSource)}
-                    className={GLASS_INPUT}>
+                    className={GLASS_INPUT}
+                    aria-label="Filter transactions by payment source">
                     <option value="all">All Sources</option>
                     <option value="bot">Paid with Bot</option>
                     <option value="site">Paid on Site</option>
+                  </select>
+                  {/* A month is a shortcut for From/To, so the server's totals
+                      (a partner's share included) cover exactly that month.
+                      The same list as the Split Counter's month filter. */}
+                  <select
+                    value={monthCovered(filterDateFrom, filterDateTo)}
+                    onChange={(e) => {
+                      const month = e.target.value;
+                      const range = month ? monthRange(month) : { from: "", to: "" };
+                      setFilterDateFrom(range.from);
+                      setFilterDateTo(range.to);
+                    }}
+                    className={GLASS_INPUT}
+                    aria-label="Filter transactions by month">
+                    <option value="">All Months</option>
+                    {recentMonths().map((m) => (
+                      <option key={m.value} value={m.value}>
+                        {m.label}
+                      </option>
+                    ))}
                   </select>
                   {/* From/to stack on a phone, sit side by side from `sm`. */}
                   <div className="flex flex-col gap-2 sm:flex-row">
@@ -3169,18 +3200,11 @@ export default function AdminTransactionsPage() {
                     className={`${GLASS_INPUT} sm:w-auto`}
                     aria-label="Filter splits by month">
                     <option value="">All Months</option>
-                    {Array.from({ length: 18 }, (_, i) => {
-                      const d = new Date();
-                      d.setDate(1);
-                      d.setMonth(d.getMonth() - i);
-                      const val = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-                      const label = d.toLocaleDateString("en-NG", { month: "long", year: "numeric" });
-                      return (
-                        <option key={val} value={val}>
-                          {label}
-                        </option>
-                      );
-                    })}
+                    {recentMonths().map((m) => (
+                      <option key={m.value} value={m.value}>
+                        {m.label}
+                      </option>
+                    ))}
                   </select>
                   {!splitFilterMonth && (
                     <>
