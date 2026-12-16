@@ -309,7 +309,7 @@ export default function AdminDashboardPage() {
                   disabled={rebuilding}
                   className="glass-button"
                   aria-label="Rebuild"
-                  title="Rescan Firestore and rewrite the snapshot"
+                  title="Recount everything and rewrite the snapshot"
                 >
                   <Database size={16} />
                   <span className="hidden min-[400px]:inline">{rebuilding ? "Rebuilding…" : "Rebuild"}</span>

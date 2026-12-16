@@ -539,9 +539,8 @@ export default function AdminManagementPage() {
               </p>
               <p className='text-sm text-slate-500 mt-0.5'>
                 The super admin has unrestricted access to all sections and
-                cannot be managed here. Sub-admins below are stored in
-                Firestore and can be enabled, disabled, or removed at any
-                time.
+                cannot be managed here. Sub-admins below can be enabled,
+                disabled, or removed at any time.
               </p>
             </div>
           </div>
