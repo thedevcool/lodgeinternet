@@ -1,0 +1,103 @@
+{
+  "_about": "Admin › Payment processor (app/admin/payment-processor), as the backend's app/routers/admin_payments.py sends it. Times are ages in seconds; the stand-in turns them into ISO times when it answers.",
+  "features": [
+    {
+      "key": "checkout",
+      "label": "Checkout",
+      "description": "Plans, TV and wallet top-ups, paid on the spot",
+      "status": "on",
+      "slots": [
+        {
+          "role": "main",
+          "roleLabel": "Main",
+          "gateway": "paystack",
+          "gatewayLabel": "Paystack",
+          "status": "on",
+          "methods": [
+            { "key": "card", "label": "Card" },
+            { "key": "bank_transfer", "label": "Bank transfer" }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "virtual_accounts",
+      "label": "Virtual accounts",
+      "description": "Each customer’s own account for transfers",
+      "status": "on",
+      "slots": [{ "role": "main", "roleLabel": "Main", "gateway": "paystack", "gatewayLabel": "Paystack", "status": "on", "methods": [] }]
+    },
+    {
+      "key": "payouts",
+      "label": "Payouts",
+      "description": "Settlements to hostel partners",
+      "status": "off",
+      "slots": [{ "role": "main", "roleLabel": "Main", "gateway": "paystack", "gatewayLabel": "Paystack", "status": "on", "methods": [] }]
+    },
+    {
+      "key": "split_payments",
+      "label": "Split payments",
+      "description": "The reserve share, taken as each payment lands",
+      "status": "on",
+      "slots": [{ "role": "main", "roleLabel": "Main", "gateway": "paystack", "gatewayLabel": "Paystack", "status": "on", "methods": [] }]
+    },
+    {
+      "key": "cash_deposit",
+      "label": "Cash deposit",
+      "description": "Cash paid in at an agent",
+      "status": null,
+      "slots": []
+    }
+  ],
+  "paidToday": 214,
+  "lastEventSecondsAgo": 40,
+  "gateways": [
+    {
+      "key": "paystack",
+      "label": "Paystack",
+      "accounts": [
+        { "account": "site", "label": "Website account", "keySet": true },
+        { "account": "bot", "label": "Bot account", "keySet": true }
+      ],
+      "answering": true,
+      "problem": null,
+      "balances": [
+        { "account": "site", "label": "Website account", "currency": "NGN", "availableKobo": 4128000 },
+        { "account": "bot", "label": "Bot account", "currency": "NGN", "availableKobo": 659680 }
+      ],
+      "lastPaymentSecondsAgo": 12,
+      "lastEventSecondsAgo": 40,
+      "uses": [
+        { "feature": "checkout", "featureLabel": "Checkout", "role": "main", "roleLabel": "Main", "status": "on" },
+        { "feature": "virtual_accounts", "featureLabel": "Virtual accounts", "role": "main", "roleLabel": "Main", "status": "on" },
+        { "feature": "payouts", "featureLabel": "Payouts", "role": "main", "roleLabel": "Main", "status": "on" },
+        { "feature": "split_payments", "featureLabel": "Split payments", "role": "main", "roleLabel": "Main", "status": "on" }
+      ]
+    }
+  ],
+  "changes": [
+    {
+      "id": 1,
+      "secondsAgo": 5400,
+      "actor": "admin:ifeoma",
+      "feature": "payouts",
+      "featureLabel": "Payouts",
+      "beforeText": "On · Main Paystack",
+      "afterText": "Off · Main Paystack",
+      "reason": "Paused while partners confirm their bank details"
+    }
+  ],
+  "flags": [
+    {
+      "id": 1,
+      "secondsAgo": 86400,
+      "gateway": "paystack",
+      "gatewayLabel": "Paystack",
+      "kind": "wrong_amount",
+      "kindLabel": "Wrong amount",
+      "gatewayReference": "T823771940213",
+      "expectedKobo": 330400,
+      "receivedKobo": 300000
+    }
+  ]
+}

@@ -44,6 +44,8 @@ export type Scenario = {
   /** Operations' network actions: "off" (every switch off) | "on" (all four on for Unity) |
    * "big" (as "on", with Unity grown to 51 devices, 6 of them off). */
   network?: "off" | "on" | "big";
+  /** Admin › Payment processor: "default" (a change and a flag) | "fresh" (as the migration leaves it). */
+  payments?: "default" | "fresh";
   maintenance?: boolean;
   fail?: BrokenRoute[];
   /** Routes ("GET /api/hostels") whose answer waits for `release()`. */
