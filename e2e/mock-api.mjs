@@ -53,6 +53,7 @@ const BLOG = fixture("blog");
 const LEGAL = fixture("legal");
 const ADMINS = fixture("admins");
 const OPS = fixture("operations");
+const PAYMENTS = fixture("payments");
 
 // ── Scenarios ───────────────────────────────────────────────────────────────
 
@@ -93,6 +94,10 @@ const DEFAULT_SCENARIO = {
   // "off" (every switch off, as every controller starts) | "on" (all four
   // on for Unity, the self-hosted controller; Palm is on the cloud and has none).
   network: "off",
+  // Admin › Payment processor (fixtures/payments.json): "default" (one change
+  // in the history, one flag to check) | "fresh" (as the migration leaves it:
+  // no history, nothing to check, no payment or webhook yet).
+  payments: "default",
   // The backend's lockdown switch (GET /api/service-status).
   maintenance: false,
   // Routes to break: [{ route: "GET /api/hostels", status: 500, times: 1 }]
@@ -1627,6 +1632,50 @@ const routes = {
       report.readBy = report.readBy ?? `admin:${admin.username}`;
       return answer(200, { success: true });
     }),
+
+  // ── Admin › Payment processor (superadmin only, read-only) ──────────────
+  "GET /api/admin/payments/processor": ({ req, session }) =>
+    asSuperAdmin(req, () => {
+      const fresh = session.scenario.payments === "fresh";
+      const paid = fresh ? 0 : PAYMENTS.paidToday;
+      return answer(200, {
+        features: PAYMENTS.features,
+        figures: {
+          paidToday: paid,
+          paidTodayByGateway: [{ gateway: "paystack", label: "Paystack", count: paid }],
+          toCheck: fresh ? 0 : PAYMENTS.flags.length,
+          lastEventAt: fresh ? null : secondsAgo(PAYMENTS.lastEventSecondsAgo),
+        },
+      });
+    }),
+
+  "GET /api/admin/payments/gateways": ({ req, session }) =>
+    asSuperAdmin(req, () => {
+      const fresh = session.scenario.payments === "fresh";
+      return answer(200, {
+        gateways: PAYMENTS.gateways.map(({ lastPaymentSecondsAgo, lastEventSecondsAgo, ...gateway }) => ({
+          ...gateway,
+          checkedAt: secondsAgo(0),
+          lastPaymentAt: fresh ? null : secondsAgo(lastPaymentSecondsAgo),
+          lastEventAt: fresh ? null : secondsAgo(lastEventSecondsAgo),
+        })),
+      });
+    }),
+
+  "GET /api/admin/payments/history": ({ req, session }) =>
+    asSuperAdmin(req, () => {
+      const changes = session.scenario.payments === "fresh" ? [] : PAYMENTS.changes;
+      return answer(200, {
+        changes: changes.map(({ secondsAgo: age, ...change }) => ({ ...change, at: secondsAgo(age) })),
+        nextBeforeId: null,
+      });
+    }),
+
+  "GET /api/admin/payments/reconciliation": ({ req, session }) =>
+    asSuperAdmin(req, () => {
+      const flags = session.scenario.payments === "fresh" ? [] : PAYMENTS.flags;
+      return answer(200, { flags: flags.map(({ secondsAgo: age, ...flag }) => ({ ...flag, foundAt: secondsAgo(age) })) });
+    }),
 };
 
 // ── Route helpers that need the tables above ────────────────────────────────
@@ -1704,6 +1753,11 @@ function adminSession(admin) {
     partnerSplitMode: "whole",
     partnerHostelSplits: {},
   };
+}
+
+/** An ISO time this many seconds ago, for fixtures that hold ages. */
+function secondsAgo(seconds) {
+  return new Date(Date.now() - seconds * 1000).toISOString();
 }
 
 function asSuperAdmin(req, then) {
